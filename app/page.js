@@ -1,349 +1,107 @@
 import Link from "next/link";
+import styles from "./home.module.css";
 
 const services = [
-  {
-    number: "01",
-    title: "Revenue Management",
-    description:
-      "Dynamic pricing, minimum-stay strategy, seasonal positioning, and listing optimization designed to improve both occupancy and nightly rate.",
-  },
-  {
-    number: "02",
-    title: "Guest Operations",
-    description:
-      "Responsive guest communication, reservation support, check-in coordination, issue resolution, and review management.",
-  },
-  {
-    number: "03",
-    title: "Property Care",
-    description:
-      "Turnover coordination, property inspections, supply management, maintenance support, and dependable local oversight.",
-  },
+  { title: "Earn smarter.", label: "Revenue management", description: "Dynamic pricing, listing optimization and a stay-length strategy built around your property and its market." },
+  { title: "Host better.", label: "Guest experience", description: "From the first inquiry to checkout, we handle guest communication, reservations and the details that make a stay memorable." },
+  { title: "Worry less.", label: "Property care", description: "Local cleaning and maintenance coordination, property oversight and clear reporting keep you informed without the daily workload." },
 ];
 
-const process = [
-  {
-    step: "01",
-    title: "Review the property",
-    description:
-      "We assess the location, condition, competition, regulations, and current rental performance.",
-  },
-  {
-    step: "02",
-    title: "Build the strategy",
-    description:
-      "You receive a realistic revenue outlook and a recommended short-term or mid-term rental plan.",
-  },
-  {
-    step: "03",
-    title: "Launch or transition",
-    description:
-      "We improve the listing, pricing, presentation, guest journey, and operating systems.",
-  },
-  {
-    step: "04",
-    title: "Manage and optimize",
-    description:
-      "DefStar handles day-to-day execution while you receive clear reporting and recommendations.",
-  },
+const steps = [
+  ["Review", "We evaluate your property, local market and rental potential."],
+  ["Plan", "We recommend a pricing and rental strategy tailored to your home."],
+  ["Launch", "We set up or transition your listing and daily operations."],
+  ["Optimize", "We manage, monitor performance and refine the strategy over time."],
 ];
 
-const markets = [
-  "Tampa",
-  "St. Petersburg",
-  "Clearwater",
-  "St. Pete Beach",
-  "Treasure Island",
-  "Madeira Beach",
-  "Gulfport",
-  "Tampa Bay",
-];
+const locations = ["Tampa", "St. Petersburg", "Clearwater", "St. Pete Beach", "Treasure Island", "Madeira Beach", "Gulfport"];
 
 export default function HomePage() {
   return (
-    <main className="home-page">
-      <section className="home-hero">
-        <div className="home-hero-background" aria-hidden="true" />
-
-        <div className="container home-hero-inner">
-          <div className="home-hero-content">
-            <p className="home-kicker">
-              Tampa Bay vacation-rental management
-            </p>
-
-            <h1>
-              Your property should earn more and feel effortless to own.
-            </h1>
-
-            <p className="home-hero-description">
-              DefStar provides full-service short-term and mid-term rental
-              management for Tampa Bay owners who want stronger revenue,
-              dependable local operations, and a better guest experience.
-            </p>
-
-            <div className="home-hero-actions">
-              <Link href="/revenue-estimate" className="btn btn-gold">
-                Get a Free Revenue Estimate
-              </Link>
-
-              <Link href="/owners" className="btn btn-light-outline">
-                Explore Owner Services
-              </Link>
-            </div>
-
-            <div className="home-hero-proof">
-              <div>
-                <strong>24/7</strong>
-                <span>Guest communication</span>
-              </div>
-
-              <div>
-                <strong>Local</strong>
-                <span>Tampa Bay operations</span>
-              </div>
-
-              <div>
-                <strong>Flexible</strong>
-                <span>Short and mid-term strategies</span>
-              </div>
-            </div>
+    <div className={styles.home}>
+      <section className={styles.hero} aria-labelledby="home-headline">
+        <div className={styles.heroContent}>
+          <p className={styles.eyebrow}>Vacation rental management · Tampa Bay</p>
+          <h1 id="home-headline">More from your rental.<br /><em>Less on your plate.</em></h1>
+          <p className={styles.heroDescription}>Turn your property into a professionally managed vacation rental. We handle pricing, guests and day-to-day operations so you can enjoy being an owner again.</p>
+          <div className={styles.actions}>
+            <Link href="/revenue-estimate" className={styles.goldButton}>Get a free revenue estimate <span aria-hidden="true">↗</span></Link>
+            <Link href="/owners" className={styles.lightLink}>Discover our services <span aria-hidden="true">→</span></Link>
           </div>
-
-          <aside className="home-hero-card">
-            <span className="home-card-label">Owner-focused management</span>
-
-            <h2>
-              Better presentation. Better operations. Better rental
-              performance.
-            </h2>
-
-            <p>
-              We bring together pricing, hospitality, property care, and owner
-              reporting under one locally managed service.
-            </p>
-
-            <ul className="home-check-list">
-              <li>Professional listing setup and optimization</li>
-              <li>Dynamic pricing and calendar management</li>
-              <li>Guest messaging and reservation support</li>
-              <li>Cleaning and maintenance coordination</li>
-              <li>Clear monthly owner reporting</li>
-            </ul>
-
-            <Link href="/contact" className="home-text-link">
-              Talk with DefStar
-              <span aria-hidden="true">→</span>
-            </Link>
-          </aside>
+        </div>
+        <div className={styles.heroNote}>
+          <span className={styles.noteDot} aria-hidden="true" />
+          <span>Illustrative coastal imagery</span>
         </div>
       </section>
 
-      <section className="home-trust-bar">
-        <div className="container home-trust-grid">
-          <span>Short-Term Rental Management</span>
-          <span>Mid-Term Rental Management</span>
-          <span>Revenue Optimization</span>
-          <span>Local Property Oversight</span>
+      <section aria-label="Why choose DefStar" className={styles.proof}>
+        <div><strong>Since 2018</strong><span>Vacation rental experience</span></div>
+        <div><strong>24/7</strong><span>Guest communication</span></div>
+        <div><strong>Locally managed</strong><span>Hands-on property oversight</span></div>
+        <div><strong>STR &amp; MTR</strong><span>Flexible rental strategies</span></div>
+      </section>
+
+      <section className={styles.services} aria-labelledby="service-heading">
+        <div className={styles.sectionHeading}>
+          <div><p className={styles.eyebrow}>Full-service management</p><h2 id="service-heading">Your home, in good hands.</h2></div>
+          <p>Everything it takes to run a successful rental, handled by one dedicated management partner.</p>
+        </div>
+        <div className={styles.serviceGrid}>
+          {services.map((service, index) => (
+            <article className={styles.service} key={service.title}>
+              <div className={styles.serviceIcon} aria-hidden="true">{["↗", "✺", "⌂"][index]}</div>
+              <p className={styles.serviceLabel}>{service.label}</p>
+              <h3>{service.title}</h3>
+              <p>{service.description}</p>
+            </article>
+          ))}
+        </div>
+        <Link href="/owners" className={styles.textLink}>Explore all owner services <span aria-hidden="true">→</span></Link>
+      </section>
+
+      <section className={styles.feature} aria-labelledby="strategy-heading">
+        <div className={styles.featurePhoto}>
+          <img src="/images/defstar-coastal-interior.webp" alt="Illustrative coastal living room overlooking palm trees and blue water" loading="lazy" />
+        </div>
+        <div className={styles.featureContent}>
+          <p className={styles.eyebrow}>A better way to own a rental</p>
+          <h2 id="strategy-heading">A hospitality mindset.<br />An owner's perspective.</h2>
+          <p>Every property is different. We bring a personalized approach to pricing, presentation and operations, with clear communication and a strategy that fits your goals.</p>
+          <div className={styles.rentalOptions}>
+            <div><span>Short-term rentals</span><strong>20% <small>of revenue</small></strong><p>Vacation stays &amp; flexible nightly rates.</p></div>
+            <div><span>Mid-term rentals</span><strong>10% <small>of revenue</small></strong><p>Extended stays of 30 days or more.</p></div>
+          </div>
+          <p className={styles.feeNote}>Cleaning and maintenance billed separately.</p>
+          <Link href="/owners" className={styles.textLink}>Compare management options <span aria-hidden="true">→</span></Link>
         </div>
       </section>
 
-      <section className="home-section">
-        <div className="container">
-          <div className="home-section-heading">
-            <div>
-              <p className="home-kicker home-kicker-dark">
-                Full-service management
-              </p>
-
-              <h2>
-                Everything your rental needs, handled by one local partner.
-              </h2>
-            </div>
-
-            <p>
-              DefStar helps owners simplify operations, protect the guest
-              experience, and build a more valuable rental property.
-            </p>
-          </div>
-
-          <div className="home-service-grid">
-            {services.map((service) => (
-              <article className="home-service-card" key={service.title}>
-                <span className="home-service-number">{service.number}</span>
-
-                <h3>{service.title}</h3>
-
-                <p>{service.description}</p>
-
-                <Link href="/owners">
-                  Learn more
-                  <span aria-hidden="true">→</span>
-                </Link>
-              </article>
-            ))}
-          </div>
+      <section className={styles.process} aria-labelledby="process-heading">
+        <p className={styles.eyebrow}>Getting started</p>
+        <h2 id="process-heading">From your first conversation to your first booking.</h2>
+        <div className={styles.steps}>
+          {steps.map(([title, description], i) => (
+            <article key={title}>
+              <span className={styles.stepNumber}>{i + 1}</span>
+              <h3>{title}</h3>
+              <p>{description}</p>
+            </article>
+          ))}
         </div>
       </section>
 
-      <section className="home-feature-section">
-        <div className="container home-feature-grid">
-          <div className="home-feature-image">
-            <img
-              src="/images/oceanpic.jpg"
-              alt="Tampa Bay waterfront vacation rental balcony"
-            />
-
-            <div className="home-image-caption">
-              <span>Premium presentation</span>
-              <strong>
-                The guest experience begins before the reservation is made.
-              </strong>
-            </div>
-          </div>
-
-          <div className="home-feature-content">
-            <p className="home-kicker home-kicker-dark">
-              More than calendar management
-            </p>
-
-            <h2>
-              We help your property compete like a hospitality business.
-            </h2>
-
-            <p>
-              Successful vacation rentals require more than answering messages
-              and scheduling cleaners. They require thoughtful positioning,
-              strong presentation, responsive service, pricing discipline, and
-              consistent execution.
-            </p>
-
-            <div className="home-feature-points">
-              <div>
-                <span>01</span>
-                <div>
-                  <h3>Stronger market positioning</h3>
-                  <p>
-                    We evaluate your competition and improve how the property is
-                    presented, priced, and marketed.
-                  </p>
-                </div>
-              </div>
-
-              <div>
-                <span>02</span>
-                <div>
-                  <h3>A more consistent guest experience</h3>
-                  <p>
-                    Clear communication and dependable operations protect
-                    reviews and encourage repeat bookings.
-                  </p>
-                </div>
-              </div>
-
-              <div>
-                <span>03</span>
-                <div>
-                  <h3>Greater owner visibility</h3>
-                  <p>
-                    You receive practical updates about performance, expenses,
-                    property issues, and upcoming opportunities.
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <Link href="/revenue-estimate" className="btn btn-primary">
-              Request Your Property Review
-            </Link>
-          </div>
+      <section className={styles.local} aria-labelledby="local-heading">
+        <div><p className={styles.eyebrow}>Local expertise</p><h2 id="local-heading">Right here in Tampa Bay.</h2><p>From vibrant downtown neighborhoods to laid-back beach communities, we understand that each local rental market requires a different approach.</p></div>
+        <div className={styles.locations} aria-label="Service areas">
+          {locations.map((location) => <span key={location}>{location}</span>)}
         </div>
       </section>
 
-      <section className="home-section home-process-section">
-        <div className="container">
-          <div className="home-section-heading">
-            <div>
-              <p className="home-kicker home-kicker-dark">How it works</p>
-
-              <h2>
-                A straightforward path from property review to better
-                performance.
-              </h2>
-            </div>
-
-            <p>
-              Whether the property is already operating or preparing to launch,
-              we build the management plan around its location, condition, and
-              earning potential.
-            </p>
-          </div>
-
-          <div className="home-process-grid">
-            {process.map((item) => (
-              <article className="home-process-card" key={item.step}>
-                <span>{item.step}</span>
-                <h3>{item.title}</h3>
-                <p>{item.description}</p>
-              </article>
-            ))}
-          </div>
-        </div>
+      <section className={styles.cta} aria-labelledby="cta-heading">
+        <div><p className={styles.eyebrow}>Let's talk about your property</p><h2 id="cta-heading">What could your home earn?</h2><p>Get a complimentary property review and rental revenue estimate.</p></div>
+        <Link href="/revenue-estimate" className={styles.goldButton}>Get my free estimate <span aria-hidden="true">↗</span></Link>
       </section>
-
-      <section className="home-market-section">
-        <div className="container home-market-grid">
-          <div>
-            <p className="home-kicker">Locally focused</p>
-
-            <h2>
-              Vacation-rental management throughout Tampa Bay.
-            </h2>
-
-            <p>
-              Local knowledge matters. Seasonality, neighborhood demand,
-              municipal rules, guest expectations, and property operations can
-              vary significantly across Tampa Bay.
-            </p>
-
-            <Link href="/contact" className="btn btn-gold">
-              Discuss Your Property
-            </Link>
-          </div>
-
-          <div className="home-market-list">
-            {markets.map((market) => (
-              <span key={market}>{market}</span>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section className="home-final-cta">
-        <div className="container home-final-cta-inner">
-          <div>
-            <p className="home-kicker">Start with the numbers</p>
-
-            <h2>
-              Find out what your Tampa Bay property could earn.
-            </h2>
-
-            <p>
-              Request a complimentary revenue estimate and rental-strategy
-              review from DefStar Management.
-            </p>
-          </div>
-
-          <div className="home-final-actions">
-            <Link href="/revenue-estimate" className="btn btn-gold">
-              Get My Revenue Estimate
-            </Link>
-
-            <Link href="/contact" className="btn btn-light-outline">
-              Contact DefStar
-            </Link>
-          </div>
-        </div>
-      </section>
-    </main>
+    </div>
   );
 }
