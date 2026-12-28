@@ -138,3 +138,26 @@
 .emailReserveAction:focus-visible { outline: 3px solid #2c7783; outline-offset: 3px; }
 .reservationChoice .emailActionNote { margin: 7px 0 0; color: #52656c; font-size: .74rem; font-weight: 400; line-height: 1.4; flex: initial; text-align: center; }
 .comingSoon .emailReserveAction { width: min(100%, 280px); margin: -7px 0 12px; }
+
+/* On-site inquiry template: no mailto links or external email-app chooser. */
+.emailFormScreen h2:focus { outline: none; }
+.emailFormScreen .dialogIntro { margin-bottom: 18px; }
+.emailFormGrid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+.emailFormWide { grid-column: 1 / -1; }
+.emailFormScreen .bookingForm .reservationTrip { margin: 0; }
+.emailFormScreen .bookingForm .textButton { align-self: center; justify-self: center; padding: 8px; min-height: 40px; }
+.emailCopyGrid { display: grid; gap: 12px; }
+.copyLabel { display: flex; flex-direction: column; gap: 5px; min-width: 0; font-size: .82rem; font-weight: 650; }
+.copyField { display: flex; align-items: stretch; gap: 8px; }
+.copyField input, .copyMessage { border: 1px solid #d0d8d2; background: #fff; color: #173442; border-radius: 6px; padding: 10px; font-size: .88rem; font-weight: 400; font-family: inherit; min-width: 0; }
+.copyField input { flex: 1; width: 0; min-height: 44px; }
+.copyMessage { resize: vertical; width: 100%; min-height: 180px; line-height: 1.48; white-space: pre-wrap; }
+.copySecondary { background: #e7eee8; color: #245e68; font-weight: 700; font-size: .86rem; border: 1px solid #c6d6cc; border-radius: 6px; min-width: 60px; padding: 8px 12px; }
+.copySecondary:hover { background: #d8e5db; }
+.copySecondary:focus-visible, .copyField input:focus, .copyMessage:focus { outline: 2px solid #2c7783; outline-offset: 2px; }
+.emailFormNav { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+.emailFormNav .textButton { min-height: 40px; padding: 6px 0; }
+@media(max-width:510px) {
+  .emailFormGrid { grid-template-columns: 1fr; gap: 11px; }
+  .copyMessage { min-height: 160px; }
+}

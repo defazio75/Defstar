@@ -1,31 +1,39 @@
-import { nightsBetween, validStay } from "./stay-dates.mjs";
+import { localToday, nightsBetween, validStay } from "./stay-dates.mjs";
 
-/** Build an editable email draft, never a confirmed booking or a sent message. */
-export function reservationMailto({ recipient, stay, arrival, departure, guests }) {
+/** A copyable request is only an inquiry: do not transmit or confirm a booking. */
+export function buildReservationRequest({ recipient, stay, name, phone, arrival, departure, guests, pets, petDetails, notes }, today = localToday()) {
+  const clean = value => String(value ?? "").trim();
+  const fullName = clean(name);
+  const phoneNumber = clean(phone);
   const count = Number(guests);
-  const acceptedGuests = Number.isInteger(count) && count >= 1 && count <= stay.guests;
-  const hasDates = validStay(arrival, departure, acceptedGuests ? count : 1, stay.guests);
-  const nights = hasDates ? nightsBetween(arrival, departure) : 0;
+  const details = clean(petDetails);
+  if (!fullName || !phoneNumber) throw new Error("Please enter your name and phone number.");
+  if (!validStay(arrival, departure, count, stay.guests, today)) {
+    throw new Error("Please select valid dates and a guest count within this property's capacity.");
+  }
+  if (pets !== "no" && pets !== "yes") throw new Error("Please indicate whether you are bringing pets.");
+  if (pets === "yes" && !details) throw new Error("Please include the number and type of pets.");
 
+  const nights = nightsBetween(arrival, departure);
   const subject = "Reservation inquiry - " + stay.name;
   const body = [
     "Hello DefStar,",
     "",
     "I'd like to inquire about reserving " + stay.name + " in " + stay.location + ".",
     "",
-    "Full name: [Your name]",
-    "Phone number: [Your phone number]",
-    "Check-in: " + (hasDates ? arrival : "[Preferred check-in date]"),
-    "Check-out: " + (hasDates ? departure : "[Preferred check-out date]"),
-    ...(nights ? ["Nights: " + nights] : []),
-    "Number of guests: " + (acceptedGuests ? count : "[Total guests]"),
-    "Pets: [No / Yes - number and type of pets]",
-    "Special requests or questions: [Optional]",
+    "Full name: " + fullName,
+    "Phone number: " + phoneNumber,
+    "Check-in: " + arrival,
+    "Check-out: " + departure,
+    "Nights: " + nights,
+    "Number of guests: " + count,
+    "Pets: " + (pets === "yes" ? "Yes - " + details : "No"),
+    "Special requests or questions: " + (clean(notes) || "None"),
     "",
     "Please let me know whether these dates are available and the total cost, including fees and taxes.",
     "",
     "Thank you!"
-  ].join("\r\n");
+  ].join("\n");
 
-  return "mailto:" + recipient + "?subject=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(body);
+  return { recipient, subject, body };
 }
