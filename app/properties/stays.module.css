@@ -211,3 +211,16 @@
 .priceTotal { border-top:1px solid #c6d6cc; padding-top:10px; color:#173442; font-weight:750; }
 .priceTotal strong { font-size:1.25rem; }
 .promoForm { align-items:flex-end; }
+
+/* Non-destructive tonal corrections for the real property inventory. The original
+   WEBP files, composition, dimensions and image contents remain unchanged. */
+.photoFrame img[src$="/beach-cottage-1.webp"], .largePhoto img[src$="/beach-cottage-1.webp"], .thumbImage img[src$="/beach-cottage-1.webp"] { filter: contrast(.98) brightness(1.01) saturate(.94); }
+.photoFrame img[src$="/beach-cottage-2.webp"], .largePhoto img[src$="/beach-cottage-2.webp"], .thumbImage img[src$="/beach-cottage-2.webp"] { filter: contrast(.92) brightness(1.035) saturate(.94); }
+.photoFrame img[src$="/beach-cottage-3.webp"], .largePhoto img[src$="/beach-cottage-3.webp"], .thumbImage img[src$="/beach-cottage-3.webp"] { filter: contrast(.94) brightness(1.03) saturate(.93); }
+.photoFrame img[src$="/beach-cottage-4.webp"], .largePhoto img[src$="/beach-cottage-4.webp"], .thumbImage img[src$="/beach-cottage-4.webp"] { filter: contrast(.96) brightness(1.02) saturate(.96); }
+.photoFrame img[src$="/beach-cottage-5.webp"], .largePhoto img[src$="/beach-cottage-5.webp"], .thumbImage img[src$="/beach-cottage-5.webp"] { filter: contrast(.94) brightness(1.03) saturate(.96); }
+.photoFrame img[src$="/beach-house-1.webp"], .largePhoto img[src$="/beach-house-1.webp"], .thumbImage img[src$="/beach-house-1.webp"] { filter: contrast(.92) brightness(1.04) saturate(.96); }
+.photoFrame img[src$="/beach-house-2.webp"], .largePhoto img[src$="/beach-house-2.webp"], .thumbImage img[src$="/beach-house-2.webp"] { filter: contrast(.96) brightness(1.02) saturate(.96); }
+.photoFrame img[src$="/beach-house-3.webp"], .largePhoto img[src$="/beach-house-3.webp"], .thumbImage img[src$="/beach-house-3.webp"] { filter: contrast(.94) brightness(1.03) saturate(.96); }
+.photoFrame img[src$="/beach-house-4.webp"], .largePhoto img[src$="/beach-house-4.webp"], .thumbImage img[src$="/beach-house-4.webp"] { filter: contrast(.97) brightness(1.015) saturate(.97); }
+.photoFrame img[src$="/beach-house-5.webp"], .largePhoto img[src$="/beach-house-5.webp"], .thumbImage img[src$="/beach-house-5.webp"] { filter: contrast(.97) brightness(1.015) saturate(.97); }
