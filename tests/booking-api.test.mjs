@@ -36,3 +36,20 @@ test('server quote applies cleaning once, optional pet fee once, discount to lod
   assert.ok(buildQuote({...args,property,slug,bringingPets:'yes'}).error);
  }
 });
+
+test('configured owner stay is full waiver for either home, distinct from ordinary promotions',()=>{
+ for(const [slug,property] of Object.entries(properties)){
+  const args={slug,property,start:'2027-01-10',end:'2027-01-12',guests:2,today:'2027-01-01',calendar:{ranges:[]},env:{OWNER_STAY_CODE:'FAMILYCODE',PROMO_CODES_JSON:JSON.stringify({FREE:{active:true,type:'percent',value:100},SAVE10:{active:true,type:'percent',value:10}})}};
+  for(const bringingPets of [true,false]){
+   const q=buildQuote({...args,bringingPets,code:' familycode '});
+   assert.equal(q.ownerStay,true);assert.equal(q.promotionStatus,'owner_stay');assert.equal(q.totalBeforeTaxes,0);assert.equal(q.discount,q.lodgingSubtotal+q.cleaningFeeCents+q.petFeeCents);assert.equal(q.canBook,false);
+   const regular=buildQuote({...args,bringingPets,code:'SAVE10'});assert.equal(regular.discount,Math.round(regular.lodgingSubtotal*.1));assert.equal(regular.promotionStatus,'applied');
+  }
+  assert.equal(buildQuote({...args,code:'FAMILYCODE',calendar:null}).availability,'unverified');
+  assert.ok(buildQuote({...args,code:'FAMILYCODE',calendar:{ranges:[{start:args.start,end:args.end}]}}).error);
+  assert.ok(buildQuote({...args,code:'FAMILYCODE',guests:property.capacity+1}).error);
+  assert.ok(buildQuote({...args,code:'FAMILYCODE',end:'2027-09-01'}).error);
+  assert.equal(buildQuote({...args,code:'FAMILYCODE',env:{}}).promotionStatus,'unavailable');
+  assert.equal(buildQuote({...args,code:'FREE'}).promotionStatus,'unavailable');
+ }
+});

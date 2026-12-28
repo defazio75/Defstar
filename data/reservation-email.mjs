@@ -15,14 +15,15 @@ export function buildReservationRequest({ recipient, stay, name, email, phone, a
   if (pets === "yes" && !details) throw new Error("Please include the number and type of pets.");
 
   const nights = nightsBetween(arrival, departure);
-  const subject = "Reservation inquiry - " + stay.name;
+  const isOwnerStay = estimate?.ownerStay===true && estimate.totalBeforeTaxes===0 && estimate.discount>0;
+  const subject = (isOwnerStay?"Owner stay inquiry - ":"Reservation inquiry - ") + stay.name;
   const money = cents => new Intl.NumberFormat("en-US",{style:"currency",currency:"USD"}).format(cents/100);
   const priceLines = estimate && [estimate.lodgingSubtotal,estimate.cleaningFeeCents,estimate.petFeeCents,estimate.discount,estimate.totalBeforeTaxes].every(x=>Number.isSafeInteger(x)&&x>=0) && estimate.lodgingSubtotal+estimate.cleaningFeeCents+estimate.petFeeCents-estimate.discount===estimate.totalBeforeTaxes ? [
     "", "Calendar estimate (not confirmed, before taxes):",
     "Lodging: " + money(estimate.lodgingSubtotal),
     "Cleaning fee: " + money(estimate.cleaningFeeCents),
     "Pet fee: " + money(estimate.petFeeCents),
-    ...(estimate.discount>0?["Discount: "+money(estimate.discount)]:[]),
+    ...(estimate.discount>0?[(isOwnerStay?"Owner stay waiver: ":"Discount: ")+money(estimate.discount)]:[]),
     "Estimated total before taxes: " + money(estimate.totalBeforeTaxes),
   ] : [];
   const body = [
@@ -42,7 +43,7 @@ export function buildReservationRequest({ recipient, stay, name, email, phone, a
     ...priceLines,
     ...(priceLines.length && estimate?.discount>0 && /^[A-Z0-9_-]{1,64}$/i.test(clean(discountCode))?["Discount code to verify: "+clean(discountCode)]:[]),
     "",
-    "Please let me know whether these dates are available and the total cost, including fees and taxes.",
+    isOwnerStay ? "Please confirm this owner stay and block the requested dates." : "Please let me know whether these dates are available and the total cost, including fees and taxes.",
     "",
     "Thank you!"
   ].join("\n");

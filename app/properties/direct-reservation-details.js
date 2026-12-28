@@ -60,7 +60,7 @@ export default function DirectReservationDetails({stay,trip,details,onDetailsCha
           <div><span>{nights} {nights===1?'night':'nights'}</span><strong>{money(pricing.lodgingSubtotal)}</strong></div>
           <div><span>Cleaning fee</span><strong>{money(pricing.cleaningFeeCents)}</strong></div>
           <div><span>Pet fee (per stay)</span><strong>{money(pricing.petFeeCents)}</strong></div>
-          {pricing.discount>0&&<div><span>Discount applied</span><strong className={styles.priceSavings}>−{money(pricing.discount)}</strong></div>}
+          {pricing.discount>0&&<div><span>{pricing.ownerStay?'Owner stay waiver':'Discount applied'}</span><strong className={styles.priceSavings}>−{money(pricing.discount)}</strong></div>}
           <div className={styles.priceTotal}><span>Estimated total before taxes</span><strong>{money(pricing.totalBeforeTaxes)}</strong></div>
         </div>
         <details className={styles.nightlyDetails}><summary>View nightly rates</summary><div>{pricing.lineItems.map(item=><div key={item.date}><span>{dateTitle(item.date)}</span><strong>{money(item.cents)}</strong></div>)}</div></details>
@@ -68,9 +68,9 @@ export default function DirectReservationDetails({stay,trip,details,onDetailsCha
       </section>
       <section className={styles.reviewDeposit}>
         <h3>Security deposit</h3>
-        {pricing.securityAuthorizationCents>0?<><strong>{money(pricing.securityAuthorizationCents)} separate card authorization</strong><p>For future direct bookings, this is a temporary hold, not part of the rental payment. Our planned release is 48 hours after checkout, subject to card authorization limits and any damage review. No hold is placed here.</p></>:<><strong>Waived</strong><p>Your valid applied discount qualifies for a security deposit exemption. No hold is placed here.</p></>}
+        {pricing.securityAuthorizationCents>0?<><strong>{money(pricing.securityAuthorizationCents)} separate card authorization</strong><p>For future direct bookings, this is a temporary hold, not part of the rental payment. Our planned release is 48 hours after checkout, subject to card authorization limits and any damage review. No hold is placed here.</p></>:<><strong>Waived</strong><p>{pricing.ownerStay?'Owner stays do not require a security deposit.':'Your valid applied discount qualifies for a security deposit exemption.'} No hold is placed here.</p></>}
       </section>
-      <div className={styles.reviewNotice}><strong>Online payment is coming soon.</strong><p>No payment, booking or email has been sent. To reserve now, prepare a copyable email with the details above.</p></div>
+      <div className={styles.reviewNotice}><strong>{pricing.ownerStay?'No payment required for this owner stay.':'Online payment is coming soon.'}</strong><p>No booking or email has been sent. To reserve now, prepare a copyable email with the details above.</p></div>
       <button type="button" className={styles.primary} onClick={()=>onEmail({...trip,pets:trip.bringingPets?'yes':'no',guestDetails:details})}>Prepare email reservation request <span aria-hidden="true">→</span></button>
     </>}
     <button type="button" className={styles.textButton} onClick={review?()=>setReview(false):onBack}>{review?'← Back to guest details':'← Back to dates'}</button>

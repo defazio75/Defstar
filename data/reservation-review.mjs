@@ -24,7 +24,8 @@ export function reviewQuote({trip,quote,today,capacity}) {
     throw new Error('Please choose valid dates and a guest count.');
   }
   if (quote?.availability !== 'calendar_open') throw new Error('Availability could not be verified. Try again or contact DefStar.');
-  if (trip.code.trim() && quote.promotionStatus !== 'applied') throw new Error('This discount code is unavailable. Try another code or remove it.');
+  const ownerStay=quote.ownerStay===true && quote.promotionStatus==='owner_stay';
+  if (trip.code.trim() && quote.promotionStatus !== 'applied' && !ownerStay) throw new Error('This discount code is unavailable. Try another code or remove it.');
   const nights=stayNights(trip.arrival,trip.departure);
   const {lodgingSubtotal,cleaningFeeCents,petFeeCents,discount,totalBeforeTaxes,lineItems}=quote;
   if (![lodgingSubtotal,cleaningFeeCents,petFeeCents,discount,totalBeforeTaxes].every(amount) ||
@@ -32,13 +33,15 @@ export function reviewQuote({trip,quote,today,capacity}) {
       !lineItems.every((item,i)=>item.date===nights[i]&&amount(item.cents)) ||
       lineItems.reduce((sum,item)=>sum+item.cents,0)!==lodgingSubtotal ||
       lodgingSubtotal+cleaningFeeCents+petFeeCents-discount!==totalBeforeTaxes ||
-      discount>=lodgingSubtotal || quote.bringingPets!==trip.bringingPets ||
+      (ownerStay ? (discount<=0 || totalBeforeTaxes!==0 || !trip.code.trim()) : discount>=lodgingSubtotal) ||
+      (quote.ownerStay===true && !ownerStay) ||
+      quote.bringingPets!==trip.bringingPets ||
       (!trip.bringingPets && petFeeCents!==0) ||
-      (discount>0 && quote.promotionStatus!=='applied') ||
+      (discount>0 && quote.promotionStatus!=='applied' && !ownerStay) ||
       (quote.promotionStatus==='applied' && discount===0) ||
       (!trip.code.trim() && discount!==0)) {
     throw new Error('A complete price is not available for these dates. Please try again.');
   }
   return {lodgingSubtotal,cleaningFeeCents,petFeeCents,discount,totalBeforeTaxes,lineItems,
-    securityAuthorizationCents:quote.promotionStatus==='applied'&&discount>0?0:25000};
+    ownerStay,securityAuthorizationCents:(ownerStay||quote.promotionStatus==='applied'&&discount>0)?0:25000};
 }

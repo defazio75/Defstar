@@ -3,15 +3,20 @@ import { nightlyRate, propertyFees } from './rates.mjs';
 import { stayPrice } from '../data/booking-price.mjs';
 import { isBlocked } from './ical.mjs';
 // All promo validation is server-only; configure ordinary codes in PROMO_CODES_JSON.
-// Owner stays are a distinct reservation type and must never be authorized by a
-// reusable public coupon. OWNER_STAY_CODE is reserved until identity, durable
-// booking locks and the zero-payment reservation workflow are implemented.
+// Owner stays are a distinct reservation type. The owner approved use of the
+// configured shared code without a second identity check. This endpoint only
+// returns estimates; it never confirms a booking or reserves inventory.
+export function isOwnerStayCode(raw,env=process.env) {
+  const code=typeof raw==='string'?raw.trim().toUpperCase():'';
+  const configured=typeof env?.OWNER_STAY_CODE==='string'?env.OWNER_STAY_CODE.trim().toUpperCase():'';
+  return /^[A-Z0-9_-]{1,64}$/.test(code) && code===configured;
+}
 export function promotion(subtotal, raw, slug, nights, today, env=process.env) {
   const code=typeof raw==='string'?raw.trim().toUpperCase():'';
   if(!code) return {discount:0,status:'none'};
   const invalid={discount:0,status:'unavailable'};
   if(code.length>64 || !/^[A-Z0-9_-]+$/.test(code)) return invalid;
-  if(env.OWNER_STAY_CODE && code===env.OWNER_STAY_CODE.trim().toUpperCase()) return invalid;
+  if(isOwnerStayCode(code,env)) return invalid;
   let codes; try {codes=JSON.parse(env.PROMO_CODES_JSON || '{}');}catch{return invalid;}
   if(!codes || typeof codes!=='object' || !Object.hasOwn(codes,code)) return invalid;
   const item=codes[code];
@@ -31,7 +36,14 @@ export function buildQuote({slug,property,start,end,guests,bringingPets=false,co
   if(calendar && dates.some(d=>isBlocked(calendar.ranges,d))) return {error:'One or more nights are unavailable.'};
   const lineItems=dates.map(date=>({date,cents:nightlyRate(property,date)}));
   const pricingInputs={nightlyCents:lineItems.map(x=>x.cents),...propertyFees(property),bringingPets};
-  const {lodgingSubtotal}=stayPrice(pricingInputs);
+  const original=stayPrice(pricingInputs);
+  const {lodgingSubtotal}=original;
+  const metadata={lineItems,bringingPets,taxesIncluded:false,availability:calendar?'calendar_open':'unverified',canBook:false};
+  if(isOwnerStayCode(code,env) && Number.isSafeInteger(original.totalBeforeTaxes) && original.totalBeforeTaxes>0) {
+    // Keep all original line items for a transparent waiver, including both
+    // per-stay fees. Ordinary promotions remain lodging-only.
+    return {...metadata,...original,discount:original.totalBeforeTaxes,lodgingAfterDiscount:0,totalBeforeTaxes:0,promotionStatus:'owner_stay',ownerStay:true};
+  }
   const promo=lodgingSubtotal===null?{discount:0,status:code?'pricing_pending':'none'}:promotion(lodgingSubtotal,code,slug,dates.length,today,env);
-  return {lineItems,...stayPrice({...pricingInputs,discount:promo.discount}),promotionStatus:promo.status,bringingPets,taxesIncluded:false,availability:calendar?'calendar_open':'unverified',canBook:false};
+  return {...metadata,...stayPrice({...pricingInputs,discount:promo.discount}),promotionStatus:promo.status};
 }

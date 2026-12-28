@@ -115,3 +115,16 @@ request; the guest sends it manually. Closing the dialog clears contact details.
 The owner code remains unavailable to anonymous public users, and real promotion
 codes still require server-side configuration. Rental terms, minimum stays,
 checkout holds, durable booking writes, confirmation and payment are pending.
+
+### Shared owner stay code (policy update)
+
+The owner explicitly opted for shared-code access with no additional owner identity
+verification. This supersedes the earlier proposed authentication requirement for
+owner stays. The configured server-side owner code returns a full waiver (lodging,
+cleaning, selected pet fee), zero estimated cost, and no planned deposit. It is not
+advertised on the public site. A person who knows or guesses the shared code can
+request this free stay; the owner accepts that risk. The review and email request
+are still read-only estimates. Actual no-payment reservation creation remains
+pending, and must revalidate the code and availability on the server, use the
+owner source, enforce atomic occupancy, store zero payable amounts, and notify
+the owner. Ordinary promotional rules are unchanged.
