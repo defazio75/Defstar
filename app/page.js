@@ -1,5 +1,6 @@
 import styles from "./home.module.css";
 import InquiryForm from "./inquiry-form";
+import StayList from "./properties/stay-list";
 import { contact } from "./contact-details";
 
 const services = [
@@ -28,6 +29,7 @@ export default function HomePage() {
             <div className={styles.actions}>
               <a href="#contact" className={styles.goldButton}>Get a free revenue estimate <span aria-hidden="true">↓</span></a>
               <a href="#services" className={styles.lightLink}>Discover our services <span aria-hidden="true">↓</span></a>
+              <a href="#properties" className={styles.lightLink}>Our properties <span aria-hidden="true">↓</span></a>
             </div>
           </div>
           <div className={styles.heroNote}><span className={styles.noteDot} aria-hidden="true" />Illustrative coastal imagery</div>
@@ -39,6 +41,8 @@ export default function HomePage() {
           <div><strong>Locally managed</strong><span>Hands-on property oversight</span></div>
           <div><strong>STR &amp; MTR</strong><span>Flexible rental strategies</span></div>
         </section>
+
+        <StayList homepage />
 
         <section id="services" className={styles.services} aria-labelledby="service-heading">
           <div className={styles.sectionHeading}>

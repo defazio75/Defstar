@@ -1,0 +1,51 @@
+// DefStar's real, guest-facing property inventory.
+// Rates, taxes, calendar feeds and payments are intentionally not public here.
+
+export const stays = [
+  {
+    slug: "nickel-plate-beach-house",
+    name: "Nickel Plate Beach House",
+    location: "Huron, Ohio",
+    guests: 10,
+    bedrooms: 4,
+    beds: 4,
+    baths: 2,
+    area: "2,500+ sq ft",
+    summary: "A spacious cabin-style retreat a short walk from Nickel Plate Beach, with room for the whole family.",
+    description: "Spend time together in a generous four-bedroom home near the shores of Lake Erie. Two king beds, two queen beds and a pull-out sofa provide flexible sleeping arrangements. Unwind by the fireplace, gather on the screened porch or enjoy an evening around the backyard fire pit.",
+    amenities: ["Full kitchen", "Wi-Fi", "Screened porch", "Private backyard & fire pit", "Driveway parking (shared)", "Washer & dryer", "Air conditioning", "Bicycles & beach accessories", "Pet-friendly (ask about terms)"],
+    notes: "The driveway is shared. Ask us in advance if you need boat parking.",
+    sourceUrl: "https://www.airbnb.com/rooms/29779693",
+    photoAlts: ["Living room with wraparound fireplace", "Bedroom with wooden bed frame", "Bathroom with shower", "Bathroom with blue vanity", "Wood-paneled sitting area"],
+    photos: [
+      "/images/properties/beach-house-1.webp",
+      "/images/properties/beach-house-2.webp",
+      "/images/properties/beach-house-3.webp",
+      "/images/properties/beach-house-4.webp",
+      "/images/properties/beach-house-5.webp",
+    ],
+  },
+  {
+    slug: "nickel-plate-beach-cottage",
+    name: "Nickel Plate Beach Cottage",
+    location: "Huron, Ohio",
+    guests: 6,
+    bedrooms: 2,
+    beds: 3,
+    baths: 2,
+    area: "1,800+ sq ft",
+    summary: "A classic two-bedroom cottage near Lake Erie, with a screened porch and plenty of space for a family getaway.",
+    description: "Enjoy a quiet stay close to Nickel Plate Beach in this two-bedroom home. One bedroom has a king bed and the other has two queen beds. Relax on the screened porch after a day on the lake, or explore the nearby restaurants and Huron Boat Basin.",
+    amenities: ["Full kitchen", "Wi-Fi", "Screened porch", "Dedicated workspace", "Driveway parking (shared)", "Washer & dryer", "Air conditioning", "Bicycles & beach accessories", "Pet-friendly (ask about terms)"],
+    notes: "Both bedrooms are upstairs. One full bathroom is downstairs; the upstairs primary bedroom has an open en-suite bathroom. The driveway is shared.",
+    sourceUrl: "https://www.airbnb.com/rooms/29760282",
+    photoAlts: ["Cottage exterior and enclosed porch", "Bedroom with king bed", "Bedroom with two beds", "Wood-paneled sitting room", "Living room with TV"],
+    photos: [
+      "/images/properties/beach-cottage-1.webp",
+      "/images/properties/beach-cottage-2.webp",
+      "/images/properties/beach-cottage-3.webp",
+      "/images/properties/beach-cottage-4.webp",
+      "/images/properties/beach-cottage-5.webp",
+    ],
+  },
+];
