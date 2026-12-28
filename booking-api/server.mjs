@@ -2,7 +2,7 @@ import http from 'node:http';
 import { pathToFileURL } from 'node:url';
 import { propertyToday, sixMonthLimit } from '../data/booking-dates.mjs';
 import { nextDay } from '../data/stay-dates.mjs';
-import { properties, nightlyRate } from './rates.mjs';
+import { properties, nightlyRate, propertyFees } from './rates.mjs';
 import { createCalendarLoader, isBlocked } from './ical.mjs';
 import { buildQuote } from './quote.mjs';
 const origins=new Set(['https://defstarmanagement.com','https://www.defstarmanagement.com']);
@@ -23,14 +23,14 @@ export function createServer({load=createCalendarLoader(),todayFn=propertyToday,
       if(req.method==='GET' && action==='calendar') {
         const calendar=await load(property); const days=[];
         for(let date=today;date<limit;date=nextDay(date))days.push({date,cents:nightlyRate(property,date),blocked:calendar?isBlocked(calendar.ranges,date):null});
-        return send(200,{slug,today,limit,days,availability:calendar?'synced':'unverified',syncedAt:calendar?new Date(calendar.time).toISOString():null,currency:'USD',canBook:false});
+        return send(200,{slug,today,limit,days,...propertyFees(property),taxesIncluded:false,availability:calendar?'synced':'unverified',syncedAt:calendar?new Date(calendar.time).toISOString():null,currency:'USD',canBook:false});
       }
       if(req.method==='POST' && action==='quote') {
         let body='';for await(const chunk of req){body+=chunk;if(body.length>2048)return send(413,{error:'Request too large'});}
         let input;try{input=JSON.parse(body);}catch{return send(400,{error:'Invalid request'});}
         if(!input || typeof input!=='object')return send(400,{error:'Invalid request'});
         const calendar=await load(property);
-        const quote=buildQuote({slug,property,start:input.start,end:input.end,guests:input.guests,code:input.code,today,calendar,env});
+        const quote=buildQuote({slug,property,start:input.start,end:input.end,guests:input.guests,bringingPets:input.bringingPets,code:input.code,today,calendar,env});
         return send(quote.error?400:200,quote);
       }
       return send(405,{error:'Method not allowed'});

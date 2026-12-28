@@ -1,7 +1,7 @@
 import { localToday, nightsBetween, validStay } from "./stay-dates.mjs";
 
 /** A copyable request is only an inquiry: do not transmit or confirm a booking. */
-export function buildReservationRequest({ recipient, stay, name, phone, arrival, departure, guests, pets, petDetails, notes }, today = localToday()) {
+export function buildReservationRequest({ recipient, stay, name, phone, arrival, departure, guests, pets, petDetails, notes, estimate }, today = localToday()) {
   const clean = value => String(value ?? "").trim();
   const fullName = clean(name);
   const phoneNumber = clean(phone);
@@ -16,6 +16,15 @@ export function buildReservationRequest({ recipient, stay, name, phone, arrival,
 
   const nights = nightsBetween(arrival, departure);
   const subject = "Reservation inquiry - " + stay.name;
+  const money = cents => new Intl.NumberFormat("en-US",{style:"currency",currency:"USD"}).format(cents/100);
+  const priceLines = estimate && [estimate.lodgingSubtotal,estimate.cleaningFeeCents,estimate.petFeeCents,estimate.discount,estimate.totalBeforeTaxes].every(x=>Number.isSafeInteger(x)&&x>=0) && estimate.lodgingSubtotal+estimate.cleaningFeeCents+estimate.petFeeCents-estimate.discount===estimate.totalBeforeTaxes ? [
+    "", "Calendar estimate (not confirmed, before taxes):",
+    "Lodging: " + money(estimate.lodgingSubtotal),
+    "Cleaning fee: " + money(estimate.cleaningFeeCents),
+    "Pet fee: " + money(estimate.petFeeCents),
+    ...(estimate.discount>0?["Discount: "+money(estimate.discount)]:[]),
+    "Estimated total before taxes: " + money(estimate.totalBeforeTaxes),
+  ] : [];
   const body = [
     "Hello DefStar,",
     "",
@@ -29,6 +38,7 @@ export function buildReservationRequest({ recipient, stay, name, phone, arrival,
     "Number of guests: " + count,
     "Pets: " + (pets === "yes" ? "Yes - " + details : "No"),
     "Special requests or questions: " + (clean(notes) || "None"),
+    ...priceLines,
     "",
     "Please let me know whether these dates are available and the total cost, including fees and taxes.",
     "",
@@ -37,3 +47,4 @@ export function buildReservationRequest({ recipient, stay, name, phone, arrival,
 
   return { recipient, subject, body };
 }
+

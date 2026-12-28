@@ -1,5 +1,6 @@
 import { insideWindow, stayNights } from '../data/booking-dates.mjs';
-import { nightlyRate } from './rates.mjs';
+import { nightlyRate, propertyFees } from './rates.mjs';
+import { stayPrice } from '../data/booking-price.mjs';
 import { isBlocked } from './ical.mjs';
 // All promo validation is server-only; configure ordinary codes in PROMO_CODES_JSON.
 // Owner stays are a distinct reservation type and must never be authorized by a
@@ -23,12 +24,14 @@ export function promotion(subtotal, raw, slug, nights, today, env=process.env) {
   if(amount>=subtotal || item.maxUses!==undefined) return invalid;
   return {discount:amount,status:'applied'};
 }
-export function buildQuote({slug,property,start,end,guests,code,today,calendar,env}) {
+export function buildQuote({slug,property,start,end,guests,bringingPets=false,code,today,calendar,env}) {
+  if(typeof bringingPets!=="boolean") return {error:"Please indicate whether you are bringing pets."};
   if(!insideWindow(start,end,today) || !Number.isInteger(guests) || guests<1 || guests>property.capacity) return {error:'Choose valid dates and guest count.'};
   const dates=stayNights(start,end);
   if(calendar && dates.some(d=>isBlocked(calendar.ranges,d))) return {error:'One or more nights are unavailable.'};
   const lineItems=dates.map(date=>({date,cents:nightlyRate(property,date)}));
-  const lodgingSubtotal=lineItems.every(x=>x.cents!==null)?lineItems.reduce((sum,x)=>sum+x.cents,0):null;
+  const pricingInputs={nightlyCents:lineItems.map(x=>x.cents),...propertyFees(property),bringingPets};
+  const {lodgingSubtotal}=stayPrice(pricingInputs);
   const promo=lodgingSubtotal===null?{discount:0,status:code?'pricing_pending':'none'}:promotion(lodgingSubtotal,code,slug,dates.length,today,env);
-  return {lineItems,lodgingSubtotal,discount:promo.discount,promotionStatus:promo.status,lodgingAfterDiscount:lodgingSubtotal===null?null:lodgingSubtotal-promo.discount,availability:calendar?'calendar_open':'unverified',canBook:false};
+  return {lineItems,...stayPrice({...pricingInputs,discount:promo.discount}),promotionStatus:promo.status,bringingPets,taxesIncluded:false,availability:calendar?'calendar_open':'unverified',canBook:false};
 }

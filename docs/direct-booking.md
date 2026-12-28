@@ -31,13 +31,31 @@ The server caches a successful feed for five minutes; malformed, unavailable or
 unsupported feeds expire to unknown rather than being interpreted as open.
 
 Configure the two independent twelve-month tables in `booking-api/rates.mjs`, with
-USD cents `[Sun–Thu, Fri–Sat]` per month. Rates are intentionally null until the
-owner provides approved values. Exact-date overrides take priority. No cleaning
-fee, taxes, card charges, cancellation policy or minimum-stay requirement has been
-assumed. Quote totals are lodging-only. Normal promo codes can be configured
+USD cents `[Sun–Thu, Fri–Sat]` per month. At the initial Phase 2 launch, rates were intentionally null until the
+owner provided approved values. Exact-date overrides take priority. At that launch no cleaning
+fee, taxes, card charges, cancellation policy or minimum-stay requirement had been
+assumed, and quotes were lodging-only. See Phase 3 for the current rates and fees. Normal promo codes can be configured
 server-side via `PROMO_CODES_JSON`; none are activated yet. The special owner stay
 code is reserved in `OWNER_STAY_CODE`; it is rejected for public quote issuance
 and cannot waive charges or authorize a booking until authenticated owner access,
 durable reservations and synchronization are implemented. Usage caps likewise
 require durable storage and are not yet enabled. The existing phone/email flow
 remains available, including prefilled dates from the direct calendar.
+
+## Phase 3 — owner-approved pricing and per-stay fees
+
+The rate tables in `booking-api/rates.mjs` now contain the approved twelve-month
+schedule: back house winter Dec–Mar $99/$125 and front house $75/$99; Nov matches
+Oct; higher summer weekend rates. Holiday windows repeat annually and override
+monthly rates. The 2027 windows are May 28–29 and May 30–Jun 1 (Memorial premium),
+Jul 3–5, Sep 3–5, Nov 25, Dec 23–26, and Dec 31. The full tables and tests are the
+source of truth. Cleaning is $165 for the four-bedroom back house and $135 for
+the two-bedroom front house. The optional pet fee is $100 flat per stay. The
+shared integer-cent calculator applies cleaning and pet fees once, never per
+night or per pet. Ordinary discounts apply to lodging only; no promo codes have
+been activated. Displayed totals are before applicable taxes, which are not
+calculated at this stage. The email inquiry can include the unconfirmed calendar
+estimate when dates, guests and pet selection have not changed. The API still
+never confirms reservations or takes payment. Minimum-stay rules, including a
+proposed NYE minimum, and owner-stay authorization remain pending approval and
+implementation.

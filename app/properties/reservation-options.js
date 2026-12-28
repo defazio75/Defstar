@@ -104,7 +104,7 @@ export default function ReservationOptions({ stay, arrival, departure, guests, c
               <p className={styles.reservationNote}>Rates and availability are confirmed by DefStar. No reservation is made or payment collected here.</p>
             </>
           ) : stage === "email" ? (
-            <ReservationEmailForm stay={stay} arrival={calendarTrip?.arrival || arrival} departure={calendarTrip?.departure || departure} guests={calendarTrip?.guests || guests} titleId={titleId} descriptionId={descriptionId} onBack={goBack} />
+            <ReservationEmailForm stay={stay} arrival={calendarTrip?.arrival || arrival} departure={calendarTrip?.departure || departure} guests={calendarTrip?.guests || guests} calendarTrip={calendarTrip} titleId={titleId} descriptionId={descriptionId} onBack={goBack} />
           ) : (
             <DirectBookingCalendar stay={stay} arrival={arrival} departure={departure} guests={guests} titleId={titleId} descriptionId={descriptionId} headingRef={directHeadingRef} onBack={goBack} onEmail={trip => {setCalendarTrip(trip);setStage("email");}} />
           )}

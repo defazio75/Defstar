@@ -199,3 +199,15 @@
 .calendarSummary p { margin:0; }.calendarSummary a { color:#245e68; text-decoration:underline; }
 .promoForm { display:flex; align-items:end; gap:8px; }.promoForm label { flex:1; min-width:0; display:grid; gap:5px; font-size:.78rem; font-weight:650; }.promoForm input { border:1px solid #c8d4ce; border-radius:6px; font:inherit; font-weight:400; padding:10px; height:41px; width:100%; min-width:0; }.promoForm button { height:41px; }
 @media(max-width:510px) { .calendarBox { padding:7px; }.calendarGrid { gap:3px; }.calendarDay { min-height:43px; font-size:.83rem; }.calendarFields > * { padding:8px 5px; }.calendarFields strong { font-size:.77rem; }.calendarSummary { padding:10px; } }
+
+/* Transparent stay total, with flat per-reservation fees. */
+.petChoice { display:flex; align-items:center; gap:10px; padding-bottom:11px; border-bottom:1px solid #d6dfd6; cursor:pointer; }
+.petChoice input { width:19px; height:19px; accent-color:#245e68; flex:0 0 19px; }
+.petChoice span { display:grid; gap:3px; }.petChoice strong{font-size:.87rem;}.petChoice small{font-size:.75rem;color:#52656c;}
+.priceBreakdown { display:grid; gap:8px; font-size:.85rem; color:#52656c; }
+.priceBreakdown > div { display:flex; justify-content:space-between; align-items:baseline; gap:10px; }
+.priceBreakdown strong { color:#173442; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.priceBreakdown .priceSavings { color:#21644b; }
+.priceTotal { border-top:1px solid #c6d6cc; padding-top:10px; color:#173442; font-weight:750; }
+.priceTotal strong { font-size:1.25rem; }
+.promoForm { align-items:flex-end; }

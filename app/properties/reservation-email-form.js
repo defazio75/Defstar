@@ -6,7 +6,7 @@ import { localToday, nextDay, nightsBetween, validStay } from "../../data/stay-d
 import { buildReservationRequest } from "../../data/reservation-email.mjs";
 import styles from "./stays.module.css";
 
-export default function ReservationEmailForm({ stay, arrival: selectedArrival, departure: selectedDeparture, guests: selectedGuests, titleId, descriptionId, onBack }) {
+export default function ReservationEmailForm({ stay, arrival: selectedArrival, departure: selectedDeparture, guests: selectedGuests, calendarTrip, titleId, descriptionId, onBack }) {
   const today = localToday();
   const party = Number(selectedGuests);
   const hasGuests = Number.isInteger(party) && party >= 1 && party <= stay.guests;
@@ -16,7 +16,7 @@ export default function ReservationEmailForm({ stay, arrival: selectedArrival, d
   const [guests, setGuests] = useState(hasGuests ? String(party) : "");
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
-  const [pets, setPets] = useState("");
+  const [pets, setPets] = useState(calendarTrip?.pets === "yes" || calendarTrip?.pets === "no" ? calendarTrip.pets : "");
   const [petDetails, setPetDetails] = useState("");
   const [notes, setNotes] = useState("");
   const [request, setRequest] = useState(null);
@@ -32,6 +32,7 @@ export default function ReservationEmailForm({ stay, arrival: selectedArrival, d
   }, [request]);
 
   const nights = nightsBetween(arrival, departure);
+  const estimate = calendarTrip?.estimate && arrival === calendarTrip.arrival && departure === calendarTrip.departure && Number(guests) === Number(calendarTrip.guests) && pets === calendarTrip.pets ? calendarTrip.estimate : null;
 
   function generate(event) {
     event.preventDefault();
@@ -40,7 +41,7 @@ export default function ReservationEmailForm({ stay, arrival: selectedArrival, d
     try {
       const result = buildReservationRequest({
         recipient: contact.reservationEmail,
-        stay, arrival, departure, guests, name, phone, pets, petDetails, notes,
+        stay, arrival, departure, guests, name, phone, pets, petDetails, notes, estimate,
       }, today);
       setRequest(result);
     } catch (err) {
@@ -106,6 +107,7 @@ export default function ReservationEmailForm({ stay, arrival: selectedArrival, d
           {pets === "yes" && <label className={styles.emailFormWide}>Number and type of pets<input required maxLength={200} value={petDetails} onChange={e => setPetDetails(e.target.value)} placeholder="e.g. 1 small dog" /></label>}
           <label className={styles.emailFormWide}>Special requests or questions (optional)<textarea rows={3} maxLength={1000} value={notes} onChange={e => setNotes(e.target.value)} placeholder="Let us know anything else about your stay." /></label>
         </div>
+        {estimate && <p className={styles.reservationTrip}>Calendar estimate before taxes: {new Intl.NumberFormat("en-US",{style:"currency",currency:"USD"}).format(estimate.totalBeforeTaxes/100)}</p>}
         {nights > 0 && <p className={styles.reservationTrip}>{nights} {nights === 1 ? "night" : "nights"} · Rates and availability confirmed by DefStar</p>}
         {error && <p className={styles.error} role="alert">{error}</p>}
         <button type="submit" className={styles.primary}>Prepare reservation request <span aria-hidden="true">→</span></button>
@@ -115,3 +117,4 @@ export default function ReservationEmailForm({ stay, arrival: selectedArrival, d
     </div>
   );
 }
+

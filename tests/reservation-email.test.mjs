@@ -37,3 +37,9 @@ test("special characters are preserved as plain editable text", () => {
   assert.equal(email.subject,"Reservation inquiry - Lake & Garden");
   assert.match(email.body,/Pat O’Neil/);
 });
+
+
+test('a calendar estimate itemizes stay fees and is labeled unconfirmed',()=>{
+ const result=buildReservationRequest({recipient:'test@example.com',stay:{name:'Beach house',location:'Huron',guests:10},name:'Test Guest',phone:'555-0100',arrival:'2027-06-01',departure:'2027-06-03',guests:2,pets:'yes',petDetails:'1 dog',estimate:{lodgingSubtotal:69800,cleaningFeeCents:16500,petFeeCents:10000,discount:0,totalBeforeTaxes:96300}},'2027-01-01');
+ assert.match(result.body,/Calendar estimate \(not confirmed, before taxes\)/);assert.match(result.body,/Lodging: \$698\.00/);assert.match(result.body,/Cleaning fee: \$165\.00/);assert.match(result.body,/Pet fee: \$100\.00/);assert.match(result.body,/Estimated total before taxes: \$963\.00/);
+});

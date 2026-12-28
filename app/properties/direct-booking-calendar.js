@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { propertyToday, sixMonthLimit, insideWindow, stayNights } from '../../data/booking-dates.mjs';
 import { nextDay } from '../../data/stay-dates.mjs';
+import { stayPrice } from '../../data/booking-price.mjs';
 import styles from './stays.module.css';
 import { contact } from '../contact-details';
 
@@ -19,6 +20,7 @@ export default function DirectBookingCalendar({stay,arrival,departure,guests,tit
  const [month,setMonth]=useState(()=>firstOfMonth(propertyToday()));
  const [start,setStart]=useState(arrival||'');const [end,setEnd]=useState(departure||'');
  const [party,setParty]=useState(Number(guests)>=1&&Number(guests)<=stay.guests?Number(guests):1);
+ const [bringingPets,setBringingPets]=useState(false);
  const [loading,setLoading]=useState(true);const [retry,setRetry]=useState(0);
  const [code,setCode]=useState('');const [quote,setQuote]=useState(null);const [applying,setApplying]=useState(false);const [message,setMessage]=useState('');
  const lookup=useMemo(()=>new Map(data.days.map(d=>[d.date,d])),[data.days]);
@@ -37,10 +39,14 @@ export default function DirectBookingCalendar({stay,arrival,departure,guests,tit
  const selected=insideWindow(start,end,data.today,data.limit)?stayNights(start,end):[];
  const hasBlocked=selected.some(date=>lookup.get(date)?.blocked===true);
  const hasUnknown=selected.some(date=>lookup.get(date)?.blocked!==false);
- const priced=selected.length>0&&selected.every(date=>Number.isInteger(lookup.get(date)?.cents));
- const subtotal=priced?selected.reduce((sum,date)=>sum+lookup.get(date).cents,0):null;
- const quoteMatches=quote&&quote.start===start&&quote.end===end&&quote.party===party&&quote.code===code;
+ const quoteMatches=quote&&quote.start===start&&quote.end===end&&quote.party===party&&quote.code===code&&quote.bringingPets===bringingPets;
  const currentQuote=quoteMatches?quote.response:null;
+ const preview=stayPrice({nightlyCents:selected.map(date=>lookup.get(date)?.cents),cleaningFeeCents:data.cleaningFeeCents,petFeeCents:data.petFeeCents,bringingPets});
+ // The server recomputes all amounts if a promotion is submitted. The initial
+ // preview is derived from its nightly rates and fees with identical arithmetic.
+ const pricing=currentQuote&&Object.hasOwn(currentQuote,'totalBeforeTaxes')?currentQuote:preview;
+ const hasPrice=pricing.totalBeforeTaxes!==null&&!hasBlocked;
+ const amount=cents=>Number.isSafeInteger(cents)?money(cents):'—';
  const days=[];const first=new Date(month+'T00:00:00Z').getUTCDay();for(let i=0;i<first;i++)days.push(null);
  for(let d=month;d<moveMonth(month,1);d=nextDay(d))days.push(d);
  function resetQuote(){setQuote(null);setMessage('');}
@@ -56,9 +62,9 @@ export default function DirectBookingCalendar({stay,arrival,departure,guests,tit
  }
  async function applyCode(){
    if(!selected.length||hasBlocked||!code.trim())return;
-   const snapshot={start,end,party,code};setApplying(true);setMessage('');setQuote(null);
+   const snapshot={start,end,party,code,bringingPets};setApplying(true);setMessage('');setQuote(null);
    try{
-     const response=await fetch(`${API}/v1/properties/${stay.slug}/quote`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({start,end,guests:party,code:code.trim()}),signal:AbortSignal.timeout(65000)});
+     const response=await fetch(`${API}/v1/properties/${stay.slug}/quote`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({start,end,guests:party,bringingPets,code:code.trim()}),signal:AbortSignal.timeout(65000)});
      const result=await response.json();if(!response.ok)throw Error(result.error||'Unable to check this code.');
      setQuote({...snapshot,response:result});
    }catch{setMessage('Unable to check your code right now. Please ask DefStar.');}finally{setApplying(false);}
@@ -90,13 +96,20 @@ export default function DirectBookingCalendar({stay,arrival,departure,guests,tit
      <div className={styles.calendarBottom}><span>{start&&!end?'Now select check-out.':'Select dates to request a stay.'}</span><button type="button" className={styles.textButton} onClick={()=>{setStart('');setEnd('');resetQuote();}}>Clear dates</button></div>
    </div>
    <div className={styles.calendarSummary}>
-     <div><strong>{selected.length?`${selected.length} ${selected.length===1?'night':'nights'}`:'Nightly rates'}</strong><strong>{subtotal===null?'Rates coming soon':money(subtotal)}</strong></div>
+     <label className={styles.petChoice}><input type="checkbox" checked={bringingPets} onChange={e=>{setBringingPets(e.target.checked);resetQuote();}}/><span><strong>Bringing pets?</strong><small>{Number.isSafeInteger(data.petFeeCents)?`${money(data.petFeeCents)} per stay, not per pet`:'Pet fee applies per stay'}</small></span></label>
      {hasBlocked?<p className={styles.error}>Selected dates include unavailable nights. Clear dates and try again.</p>:selected.length&&hasUnknown?<p className={styles.finePrint}>Availability must be confirmed by DefStar.</p>:null}
-     {subtotal!==null&&<p className={styles.finePrint}>Lodging subtotal only. Cleaning fees and applicable taxes are not yet included.</p>}
+     <div className={styles.priceBreakdown} aria-label="Reservation price breakdown">
+       <div><span>{selected.length?`${selected.length} ${selected.length===1?'night':'nights'}`:'Lodging'}</span><strong>{selected.length?amount(pricing.lodgingSubtotal):'Select dates'}</strong></div>
+       <div><span>Cleaning fee</span><strong>{amount(pricing.cleaningFeeCents)}</strong></div>
+       <div><span>Pet fee{bringingPets?' (per stay)':''}</span><strong>{amount(pricing.petFeeCents)}</strong></div>
+       {pricing.discount>0&&<div><span>Discount</span><strong className={styles.priceSavings}>−{money(pricing.discount)}</strong></div>}
+       <div className={styles.priceTotal}><span>Total before taxes</span><strong>{hasPrice?money(pricing.totalBeforeTaxes):'—'}</strong></div>
+     </div>
+     <p className={styles.finePrint}>Includes cleaning and any selected pet fee. Applicable lodging taxes are not yet calculated.</p>
      <div className={styles.promoForm}><label>Discount code (optional)<input value={code} maxLength={64} onChange={e=>{setCode(e.target.value);resetQuote();}} placeholder="Enter code" autoComplete="off" /></label><button className={styles.copySecondary} disabled={applying||!code.trim()||!selected.length||hasBlocked} type="button" onClick={applyCode}>{applying?'Checking…':'Apply'}</button></div>
-     {currentQuote&&<p role="status" className={styles.finePrint}>{currentQuote.promotionStatus==='applied'?`Discount: ${money(currentQuote.discount)} · Lodging after discount: ${money(currentQuote.lodgingAfterDiscount)}`:currentQuote.promotionStatus==='pricing_pending'?'Discounts will be available once rates are set.':'This code is not available for the selected stay.'}</p>}
+     {currentQuote&&<p role="status" className={styles.finePrint}>{currentQuote.promotionStatus==='applied'?`Discount applied: ${money(currentQuote.discount)}`:currentQuote.promotionStatus==='pricing_pending'?'Rates are not available to calculate this discount yet.':'This code is not available for the selected stay.'}</p>}
      {message&&<p role="alert" className={styles.error}>{message}</p>}
-     <button type="button" className={styles.primary} disabled={!selected.length||hasBlocked} onClick={()=>onEmail({arrival:start,departure:end,guests:party})}>Email reservation request <span aria-hidden="true">→</span></button>
+     <button type="button" className={styles.primary} disabled={!selected.length||hasBlocked} onClick={()=>onEmail({arrival:start,departure:end,guests:party,pets:bringingPets?'yes':'no',estimate:hasPrice?{lodgingSubtotal:pricing.lodgingSubtotal,cleaningFeeCents:pricing.cleaningFeeCents,petFeeCents:pricing.petFeeCents,discount:pricing.discount,totalBeforeTaxes:pricing.totalBeforeTaxes}:null})}>Email reservation request <span aria-hidden="true">→</span></button>
      <p className={styles.finePrint}>No booking or payment is made here. Call <a href={contact.phoneHref}>{contact.phoneDisplay}</a> or email us to confirm your reservation.</p>
    </div>
    <button type="button" className={styles.textButton} onClick={onBack}>← Back to reservation options</button>
