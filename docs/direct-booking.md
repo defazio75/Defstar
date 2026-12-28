@@ -116,7 +116,7 @@ The owner code remains unavailable to anonymous public users, and real promotion
 codes still require server-side configuration. Rental terms, minimum stays,
 checkout holds, durable booking writes, confirmation and payment are pending.
 
-## Rental agreement and house rules (Version DS-2026-12-28-v1)
+## Rental agreement and house rules (Version DS-2026-12-28-v2)
 
 The approved guest policy is in `data/rental-agreement.mjs`: 4 PM check-in,
 10 AM checkout (Eastern), property-specific listed occupancy, no parties or indoor
@@ -125,6 +125,16 @@ per-stay pet fee, and reasonable, documented extraordinary cleaning or damage
 costs only. Pre-arrival cancellation rules: 100% refund at least 14 days before
 check-in; 50% of lodging paid at least 7 but under 14 days; no lodging refund under
 7 days. Cleaning and pet fees paid are fully refundable before check-in.
+
+Version 2 clarifies that the security authorization is not a liability cap;
+the guest may be responsible for documented recoverable costs exceeding it,
+including on discounted stays. DefStar may pursue the outstanding amount by
+invoice, applicable insurance, lawful collections or civil proceedings. Ordinary
+wear, existing damage, weather, natural disasters and other circumstances outside
+guest control are excluded except to the extent the guest caused or contributed
+to the damage. No specific appliance-failure exemption is included. Itemized
+evidence, an opportunity to dispute, and no duplicate recovery remain essential.
+No new payment or collection automation is introduced.
 
 The review flow now opens a readable terms screen and requires an unchecked-by-
 default affirmative agreement checkbox before generating its copyable email.

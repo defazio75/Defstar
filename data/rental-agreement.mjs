@@ -1,7 +1,7 @@
 // Versioned, readable rental terms. Change VERSION when any guest-facing term
 // changes. The booking API must eventually persist a server-side version and
 // immutable terms snapshot at confirmation; a browser checkbox isn't a booking.
-export const AGREEMENT_VERSION='DS-2026-12-28-v1';
+export const AGREEMENT_VERSION='DS-2026-12-28-v2';
 export const CHECK_IN_TIME='4:00 PM';
 export const CHECK_OUT_TIME='10:00 AM';
 export const QUIET_HOURS='10:00 PM–8:00 AM';
@@ -40,8 +40,11 @@ export function rentalAgreement(stay) {
       {title:'Care of the home, cleaning and damage',items:[
         'Treat furnishings, appliances, bedding, towels and equipment with care. Report damage, missing items, spills or maintenance concerns promptly so that problems can be addressed.',
         'The cleaning fee covers normal turnover, including ordinary laundry, routine kitchen and bathroom cleaning and reasonable use. Ordinary wear and normal dirty dishes are not treated as damage.',
-        'Guests are responsible for reasonable, documented additional costs attributable to their stay beyond normal turnover, such as excessive trash, significant grease or baked-on food requiring extraordinary labor, exceptional staining, smoke remediation, missing items or damaged furnishings or linens. Costs may include actual additional cleaner labor, repair or reasonable replacement where warranted, not an automatic penalty.',
-        'DefStar will provide notice and an itemized explanation with available supporting documentation before seeking additional payment. Guests may raise concerns or dispute a claim. A discounted stay or a waived security authorization does not eliminate responsibility for documented damage or extraordinary cleaning.'
+        'The primary guest is financially responsible for reasonable, documented additional costs beyond normal turnover resulting from damage, missing property, excessive cleaning, or violations of this agreement attributable to the guest, their group, visitors or pets. Examples include excessive trash, significant grease or baked-on food requiring extraordinary labor, exceptional staining, smoke remediation, missing items or damaged furnishings or linens. Costs may include actual additional cleaner labor, repair or reasonable replacement where warranted, not an automatic penalty.',
+        'Guests shall not be held financially responsible for ordinary wear and tear, pre-existing damage, weather-related damage, natural disasters, or other circumstances beyond their reasonable control, except to the extent that their actions, negligence, or misconduct caused or contributed to the damage.',
+        'The $250 security authorization does not constitute a maximum limit of liability. A discounted stay or a waived or released security authorization does not eliminate responsibility for documented damage or extraordinary cleaning.',
+        'Where recoverable costs exceed the security authorization, or where no authorization applies, DefStar Management and/or the property owner reserve the right to pursue reimbursement of the outstanding balance through direct invoicing, applicable insurance claims, lawful collection procedures, or civil legal proceedings, as permitted by applicable law. An insurer may exercise applicable recovery rights under its policy. Payments and insurance recoveries will be accounted for as required by law to avoid duplicate recovery.',
+        'DefStar will provide notice and an itemized statement of the reasonable, documented costs, with available supporting evidence of guest responsibility, before seeking additional payment. Guests may respond or dispute the claim.'
       ]},
       {title:'Payment and security authorization',items:[
         'Full payment is required for a standard confirmed direct reservation when online checkout becomes available; partial payments are not offered. All final charges, discounts, fees and applicable taxes will be disclosed before payment.',

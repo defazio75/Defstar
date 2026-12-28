@@ -29,6 +29,7 @@ test('agreement acknowledgement requires affirmative consent and complete guest 
  const ack=makeAck();assert.ok(acknowledgmentMatches(ack,request));assert.equal(ack.acceptedAt,'2027-01-01T12:00:00.000Z');
  for(const change of [{arrival:'2027-05-11'},{guests:5},{pets:'no'},{name:'Different Guest'},{email:'different@example.invalid'},{phone:'555-555-0101'},{petDetails:'2 dogs'},{stay:{...stay,slug:'nickel-plate-beach-cottage'}}])assert.equal(acknowledgmentMatches(ack,{...request,...change}),false);
  assert.equal(acknowledgmentMatches({...ack,version:'obsolete'},request),false);
+ assert.equal(acknowledgmentMatches({...ack,version:'DS-2026-12-28-v1'},request),false);
 });
 test('copyable request includes an acknowledgement only for matching reservation data',()=>{
  const ack=makeAck();
@@ -36,4 +37,24 @@ test('copyable request includes an acknowledgement only for matching reservation
  assert.ok(draft.body.includes(ACCEPTANCE_LABEL));assert.ok(draft.body.includes(AGREEMENT_VERSION));assert.match(draft.body,/Rental agreement and house rules acknowledgement/);assert.match(draft.body,/not a confirmed reservation/);
  const edited=buildReservationRequest({...request,guests:5,recipient:'owner@example.invalid',agreementAcknowledgment:ack},'2027-01-01');
  assert.doesNotMatch(edited.body,/Rental agreement and house rules acknowledgement/);
+});
+
+test('v2 limits responsibility to attributable documented losses without capping liability at the hold',()=>{
+ for(const capacity of [10,6]){
+  const agreement=rentalAgreement({...stay,guests:capacity});
+  assert.equal(agreement.version,'DS-2026-12-28-v2');
+  const damage=agreement.sections.find(s=>s.title==='Care of the home, cleaning and damage').items.join(' ');
+  assert.match(damage,/reasonable, documented additional costs beyond normal turnover/);
+  assert.match(damage,/attributable to the guest, their group, visitors or pets/);
+  assert.match(damage,/ordinary wear and tear, pre-existing damage, weather-related damage, natural disasters, or other circumstances beyond their reasonable control/);
+  assert.match(damage,/except to the extent that their actions, negligence, or misconduct caused or contributed/);
+  assert.doesNotMatch(damage,/appliance failure|equipment failure/i);
+  assert.match(damage,/\$250 security authorization does not constitute a maximum limit of liability/);
+  assert.match(damage,/waived or released security authorization does not eliminate responsibility/);
+  assert.match(damage,/direct invoicing, applicable insurance claims, lawful collection procedures, or civil legal proceedings/);
+  assert.match(damage,/avoid duplicate recovery/);
+  assert.match(damage,/itemized statement/);
+  assert.match(damage,/evidence of guest responsibility/);
+  assert.match(damage,/Guests may respond or dispute the claim/);
+ }
 });
