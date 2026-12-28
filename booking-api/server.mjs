@@ -39,5 +39,10 @@ export function createServer({load=createCalendarLoader(),todayFn=propertyToday,
 }
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
  const server=createServer();server.listen(Number(process.env.PORT)||10000,'0.0.0.0');
+ // The public calendar does not depend on this new database until authenticated
+ // reservation creation is implemented. A configured DB is initialized privately.
+ if(process.env.DATABASE_URL){
+   import('./db/migrate.mjs').then(({migrateFromEnvironment})=>migrateFromEnvironment()).then(()=>console.log('DefStar reservation schema ready')).catch(()=>console.error('DefStar reservation database migration could not complete; public read-only calendar remains available.'));
+ }
  process.on('SIGTERM',()=>server.close(()=>process.exit(0)));
 }
