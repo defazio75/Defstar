@@ -91,3 +91,43 @@
   .amenities { gap: 8px; }
 }
 @media(prefers-reduced-motion: reduce) { .primary { transition: none; } }
+
+/* Reservation entry point: consistent across the directory and property pages. */
+.cardActions { display: flex; flex-direction: column; gap: 12px; margin-top: auto; }
+.viewProperty { color: #245e68; font-weight: 650; font-size: .9rem; align-self: flex-start; display: inline-flex; align-items: center; gap: 7px; }
+.viewProperty:hover { text-decoration: underline; text-underline-offset: 4px; }
+.cardActions .cardAction { width: 100%; border: 0; text-align: left; }
+.reservationCardActions { display: grid; gap: 10px; margin-top: 14px; }
+.reservationTrip { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 7px 14px; border-radius: 8px; padding: 11px 13px; margin: 0 0 14px; background: #e7eee8; color: #355a60; font-size: .83rem; font-weight: 650; }
+.reservationDialog { width: min(680px, calc(100% - 28px)); max-width: 680px; max-height: calc(100% - 28px); overflow-y: auto; overscroll-behavior: contain; padding: 0; border: 1px solid #d9ded6; border-radius: 19px; background: #fffdf8; color: #173442; box-shadow: 0 20px 80px #10262c55; }
+.reservationDialog::backdrop { background: #102b34a8; backdrop-filter: blur(3px); }
+.reservationDialogInner { position: relative; padding: clamp(22px, 4vw, 36px); }
+.dialogClose { display: grid; place-items: center; position: absolute; right: 13px; top: 13px; min-width: 39px; min-height: 39px; border-radius: 50%; border: 1px solid #d9ded6; background: #fffdf8; color: #173442; font-size: 1.6rem; line-height: 1; }
+.reservationDialog .kicker { padding-right: 44px; }
+.reservationDialog h2 { font-family: Georgia, "Times New Roman", serif; font-weight: 400; letter-spacing: -.045em; font-size: clamp(2rem, 3.8vw, 2.7rem); line-height: 1.08; margin: 0 0 10px; }
+.dialogIntro, .comingSoon p { color: #52656c; font-size: .95rem; line-height: 1.5; margin: 0 0 22px; }
+.reservationChoices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; }
+.reservationChoice { display: flex; min-width: 0; flex-direction: column; border: 1px solid #d6dfd6; border-radius: 12px; padding: 19px; background: #f4f6f0; }
+.reservationChoice + .reservationChoice { background: #fffdf8; }
+.reservationChoice h3 { font-family: Georgia, serif; font-size: 1.35rem; letter-spacing: -.025em; font-weight: 400; line-height: 1.15; margin: 0 0 8px; }
+.reservationChoice p { margin: 0 0 18px; color: #52656c; font-size: .87rem; line-height: 1.5; flex: 1; }
+.callAction, .directAction { display: flex; gap: 8px; align-items: center; justify-content: center; min-height: 47px; padding: 11px 12px; border-radius: 7px; font-size: .9rem; line-height: 1.25; font-weight: 750; text-align: center; text-decoration: none; }
+.callAction { background: #153b48; color: #fff; border: 1px solid #153b48; }
+.callAction:hover { background: #245e68; }
+.callAction svg { flex: 0 0 17px; width: 17px; height: 17px; }
+.directAction { border: 1px solid #bfa981; background: #f2cd91; color: #142d38; }
+.directAction:hover { background: #ffe1aa; }
+.reservationNote { margin: 16px 0 0; color: #52656c; font-size: .79rem; line-height: 1.5; }
+.comingSoon { display: grid; justify-items: center; text-align: center; padding: 8px 5px 0; }
+.comingSoon h2:focus { outline: none; }
+.comingSoon .callAction { width: min(100%, 280px); margin-bottom: 16px; }
+.comingSoon .textButton { min-height: 40px; padding: 8px; }
+.comingIcon { display: grid; place-items: center; background: #e7eee8; color: #355a60; width: 60px; height: 60px; border-radius: 50%; margin-bottom: 16px; }
+.comingIcon svg { width: 30px; height: 30px; }
+.dialogClose:focus-visible, .callAction:focus-visible, .directAction:focus-visible, .viewProperty:focus-visible { outline: 3px solid #2c7783; outline-offset: 3px; }
+@media(max-width: 510px) {
+  .reservationChoices { grid-template-columns: 1fr; }
+  .reservationChoice { padding: 15px; }
+  .reservationChoice p { margin-bottom: 13px; }
+  .reservationDialogInner { padding-top: 25px; }
+}

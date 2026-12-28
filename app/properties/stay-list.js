@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { stays } from "../../data/stays";
 import { localToday, nextDay, nightsBetween } from "../../data/stay-dates.mjs";
 import PropertyPhoto from "./property-photo";
+import ReservationOptions from "./reservation-options";
 import styles from "./stays.module.css";
 
 export default function StayList({ homepage = false }) {
@@ -41,7 +42,7 @@ export default function StayList({ homepage = false }) {
           <span className={styles.kicker}>Stay with DefStar · Huron, Ohio</span>
           {homepage ? <h2 id="home-properties-heading">Our properties</h2> : <h1 id="properties-heading">Find your Lake Erie getaway.</h1>}
         </div>
-        <p>Discover our vacation homes near Nickel Plate Beach. Request your stay directly with our team.</p>
+        <p>Discover our vacation homes near Nickel Plate Beach. Reserve by phone with our team. Online booking is coming soon.</p>
       </div>
       <form className={styles.searchBar} onSubmit={search}>
         <label>Check-in<input type="date" min={today || undefined} value={arrival} onChange={e => { setArrival(e.target.value); if (departure && departure <= e.target.value) setDeparture(""); }} required={!!departure} /></label>
@@ -50,7 +51,7 @@ export default function StayList({ homepage = false }) {
         <button type="submit" className={styles.primary}>Find a stay <span aria-hidden="true">→</span></button>
       </form>
       <div className={styles.resultLine} aria-live="polite">
-        <span>{applied ? shown.length + (shown.length === 1 ? " home" : " homes") + " for " + applied.guests + " guest" + (applied.guests === "1" ? "" : "s") + (nights ? " · " + nights + " night" + (nights === 1 ? "" : "s") : "") : "Two homes near Nickel Plate Beach"}. Dates and rates are confirmed on request.</span>
+        <span>{applied ? shown.length + (shown.length === 1 ? " home" : " homes") + " for " + applied.guests + " guest" + (applied.guests === "1" ? "" : "s") + (nights ? " · " + nights + " night" + (nights === 1 ? "" : "s") : "") : "Two homes near Nickel Plate Beach"}. Dates and rates are confirmed by phone.</span>
         {applied && <button className={styles.textButton} onClick={reset} type="button">Reset search</button>}
       </div>
       <div className={styles.propertyGrid}>
@@ -65,7 +66,10 @@ export default function StayList({ homepage = false }) {
               <h3><a href={detailUrl(stay)}>{stay.name}</a></h3>
               <p className={styles.specs}>{stay.guests} guests · {stay.bedrooms} bedrooms · {stay.baths} baths</p>
               <p>{stay.summary}</p>
-              <a href={detailUrl(stay)} className={styles.cardAction}>View home & request dates <span aria-hidden="true">→</span></a>
+              <div className={styles.cardActions}>
+                <a href={detailUrl(stay)} className={styles.viewProperty}>View property <span aria-hidden="true">→</span></a>
+                <ReservationOptions stay={stay} arrival={applied?.arrival} departure={applied?.departure} guests={applied?.guests} className={styles.cardAction} />
+              </div>
             </div>
           </article>
         ))}

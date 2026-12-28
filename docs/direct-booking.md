@@ -3,10 +3,7 @@
 The public property directory and detail pages use data/stays.js. The two properties
 are sourced from the owner-provided Airbnb listings. Five photos from each owner-supplied listing are stored as optimized local WebP assets in public/images/properties.
 
-This is a static-site inquiry release. The search filters by guest capacity, not live
-availability. The email request is prefilled but not transmitted by the website;
-a guest must send it from their email app. No reservation, rate, inventory hold,
-payment, or credit card data is recorded. Staff confirm dates and issue a quote.
+This is the phone-first advertising release. The property cards and detail pages open a reservation-choice dialog with a click-to-call link and an online-booking coming-soon screen. The search filters by guest capacity, not live availability. Staff confirm rates and availability by phone. No inquiry submission, reservation, rate, inventory hold, payment or credit card data is recorded. The online request form and email delivery integration are planned for a future phase.
 
 Before instant booking:
 - Obtain approved nightly/seasonal rates, minimum stays, fees, occupancy rules and taxes.
