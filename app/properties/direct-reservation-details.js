@@ -3,15 +3,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { validateGuestDetails } from '../../data/reservation-review.mjs';
 import styles from './stays.module.css';
+import RentalAgreement from './rental-agreement';
 
 const dateTitle=date=>new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'}).format(new Date(date+'T00:00:00Z'));
 const money=cents=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(cents/100);
 
 export default function DirectReservationDetails({stay,trip,details,onDetailsChange,titleId,descriptionId,onBack,onEmail}) {
   const [review,setReview]=useState(false);
+  const [agreement,setAgreement]=useState(false);
   const [error,setError]=useState('');
   const headingRef=useRef(null);
-  useEffect(()=>{headingRef.current?.focus();},[review]);
+  useEffect(()=>{if(!agreement)headingRef.current?.focus();},[review,agreement]);
   const pricing=trip.estimate;
   const nights=pricing.lineItems.length;
   function field(key,value){onDetailsChange({...details,[key]:value});setError('');}
@@ -22,12 +24,13 @@ export default function DirectReservationDetails({stay,trip,details,onDetailsCha
       onDetailsChange(normalized);setError('');setReview(true);
     }catch(err){setError(err.message);}
   }
+  if(agreement)return <RentalAgreement stay={stay} trip={trip} guestDetails={details} titleId={titleId} descriptionId={descriptionId} onBack={()=>setAgreement(false)} onAccept={agreementAcknowledgment=>onEmail({...trip,pets:trip.bringingPets?'yes':'no',guestDetails:details,agreementAcknowledgment})}/>;
   return <div className={styles.directDetailsScreen}>
     <nav className={styles.bookingSteps} aria-label="Reservation progress">
       <button type="button" className={styles.textButton} onClick={onBack}>Dates</button><span aria-hidden="true">›</span>
       {review?<button type="button" className={styles.textButton} onClick={()=>setReview(false)}>Guest details</button>:<strong aria-current="step">Guest details</strong>}
       <span aria-hidden="true">›</span>
-      {review?<strong aria-current="step">Review</strong>:<span>Review</span>}
+      {review?<strong aria-current="step">Review</strong>:<span>Review</span>}<span aria-hidden="true">›</span><span>Rental agreement</span>
     </nav>
     <h2 ref={headingRef} tabIndex={-1} id={titleId}>{review?'Review your stay':'Guest details'}</h2>
     <p id={descriptionId} className={styles.dialogIntro}>{review?'Check your dates, contact details and estimated price before requesting your reservation.':'Enter the contact details for the person responsible for the reservation.'}</p>
@@ -70,8 +73,8 @@ export default function DirectReservationDetails({stay,trip,details,onDetailsCha
         <h3>Security deposit</h3>
         {pricing.securityAuthorizationCents>0?<><strong>{money(pricing.securityAuthorizationCents)} separate card authorization</strong><p>For future direct bookings, this is a temporary hold, not part of the rental payment. Our planned release is 48 hours after checkout, subject to card authorization limits and any damage review. No hold is placed here.</p></>:<><strong>Waived</strong><p>Your valid applied discount qualifies for a security deposit exemption. No hold is placed here.</p></>}
       </section>
-      <div className={styles.reviewNotice}><strong>Online payment is coming soon.</strong><p>No payment, booking or email has been sent. To reserve now, prepare a copyable email with the details above.</p></div>
-      <button type="button" className={styles.primary} onClick={()=>onEmail({...trip,pets:trip.bringingPets?'yes':'no',guestDetails:details})}>Prepare email reservation request <span aria-hidden="true">→</span></button>
+      <div className={styles.reviewNotice}><strong>Online payment is coming soon.</strong><p>No payment, booking or email has been sent. Review the rental agreement and house rules, then prepare a copyable email with your details.</p></div>
+      <button type="button" className={styles.primary} onClick={()=>setAgreement(true)}>Review rental agreement <span aria-hidden="true">→</span></button>
     </>}
     <button type="button" className={styles.textButton} onClick={review?()=>setReview(false):onBack}>{review?'← Back to guest details':'← Back to dates'}</button>
   </div>;

@@ -29,7 +29,7 @@ export default function ReservationEmailForm({ stay, arrival: selectedArrival, d
       return buildReservationRequest({
         recipient:contact.reservationEmail,stay,arrival:selectedArrival,
         departure:selectedDeparture,guests:party,...calendarTrip.guestDetails,
-        pets:calendarTrip.pets,estimate:calendarTrip.estimate,discountCode:calendarTrip.code,
+        pets:calendarTrip.pets,estimate:calendarTrip.estimate,discountCode:calendarTrip.code,agreementAcknowledgment:calendarTrip.agreementAcknowledgment,
       },today);
     } catch { return null; }
   });
@@ -54,7 +54,7 @@ export default function ReservationEmailForm({ stay, arrival: selectedArrival, d
     try {
       const result = buildReservationRequest({
         recipient: contact.reservationEmail,
-        stay, arrival, departure, guests, name, email, phone, pets, petDetails, notes, estimate, discountCode:estimate&&calendarTrip?.code,
+        stay, arrival, departure, guests, name, email, phone, pets, petDetails, notes, estimate, discountCode:estimate&&calendarTrip?.code, agreementAcknowledgment:calendarTrip?.agreementAcknowledgment,
       }, today);
       setRequest(result);
     } catch (err) {

@@ -257,3 +257,33 @@
   .reviewStay .textButton { grid-column:2; justify-self:start; }
   .reviewSection { padding:12px; }
 }
+
+/* Rental agreement is a full readable step, with explicit opt-in acceptance. */
+.agreementScreen { display:grid; gap:14px; }
+.agreementScreen h2:focus { outline:none; }
+.agreementScreen .dialogIntro { margin:0; }
+.agreementTimes { display:grid; grid-template-columns:1fr 1fr 1.2fr; overflow:hidden; border:1px solid #d6dfd6; border-radius:9px; background:#f4f6f0; }
+.agreementTimes > div { display:grid; gap:4px; padding:12px; min-width:0; color:#52656c; }
+.agreementTimes > div + div { border-left:1px solid #d6dfd6; }
+.agreementTimes span { font-size:.75rem; }
+.agreementTimes strong { font-size:.88rem; color:#173442; }
+.agreementDocument { border:1px solid #d6dfd6; padding:4px 16px 16px; border-radius:10px; background:#fff; }
+.agreementSection { padding:15px 0; border-bottom:1px solid #e4e7df; }
+.agreementSection h3 { font-family:Georgia,serif; font-weight:400; font-size:1.3rem; line-height:1.2; color:#173442; margin:0 0 9px; }
+.agreementSection ul { display:grid; gap:9px; padding:0 0 0 18px; margin:0; font-size:.86rem; line-height:1.58; color:#43575e; }
+.agreementDocument > p { padding-top:12px; }
+.agreementDocument a { text-decoration:underline; color:#245e68; }
+.agreementMeta { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; font-size:.73rem; color:#52656c; }
+.agreementMeta .textButton { font-size:.82rem; }
+.agreementAcceptForm { display:grid; gap:12px; padding:13px; border:1px solid #d6dfd6; border-radius:9px; background:#edf2eb; }
+.agreementCheckbox { display:flex; gap:10px; align-items:flex-start; cursor:pointer; font-size:.86rem; color:#173442; line-height:1.5; font-weight:650; }
+.agreementCheckbox input { flex:0 0 20px; width:20px; height:20px; margin:1px 0 0; accent-color:#245e68; }
+.agreementAcceptForm button:disabled { opacity:.45; cursor:not-allowed; }
+.agreementScreen > .textButton { min-height:40px; }
+@media(max-width:510px) {
+  .agreementTimes > div { padding:9px 6px; }
+  .agreementTimes strong { font-size:.79rem; }
+  .agreementDocument { padding:2px 11px 13px; }
+  .agreementSection ul { font-size:.83rem; }
+  .agreementAcceptForm { padding:10px; }
+}

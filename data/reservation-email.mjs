@@ -1,7 +1,8 @@
 import { localToday, nightsBetween, validStay } from "./stay-dates.mjs";
+import { acknowledgmentMatches, ACCEPTANCE_LABEL } from "./rental-agreement.mjs";
 
 /** A copyable request is only an inquiry: do not transmit or confirm a booking. */
-export function buildReservationRequest({ recipient, stay, name, email, phone, arrival, departure, guests, pets, petDetails, notes, estimate, discountCode }, today = localToday()) {
+export function buildReservationRequest({ recipient, stay, name, email, phone, arrival, departure, guests, pets, petDetails, notes, estimate, discountCode, agreementAcknowledgment }, today = localToday()) {
   const clean = value => String(value ?? "").trim();
   const fullName = clean(name);
   const phoneNumber = clean(phone);
@@ -25,6 +26,12 @@ export function buildReservationRequest({ recipient, stay, name, email, phone, a
     ...(estimate.discount>0?["Discount: "+money(estimate.discount)]:[]),
     "Estimated total before taxes: " + money(estimate.totalBeforeTaxes),
   ] : [];
+  const agreementLines = acknowledgmentMatches(agreementAcknowledgment,{stay,arrival,departure,guests,pets,name,email,phone,petDetails})?[
+    "", "Rental agreement and house rules acknowledgement:",
+    "Agreement version: "+agreementAcknowledgment.version,
+    "Acknowledged: "+agreementAcknowledgment.acceptedAt,
+    ACCEPTANCE_LABEL,
+  ]:[];
   const body = [
     "Hello DefStar,",
     "",
@@ -41,6 +48,7 @@ export function buildReservationRequest({ recipient, stay, name, email, phone, a
     "Special requests or questions: " + (clean(notes) || "None"),
     ...priceLines,
     ...(priceLines.length && estimate?.discount>0 && /^[A-Z0-9_-]{1,64}$/i.test(clean(discountCode))?["Discount code to verify: "+clean(discountCode)]:[]),
+    ...agreementLines,
     "",
     "Please let me know whether these dates are available and the total cost, including fees and taxes.",
     "",

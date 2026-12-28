@@ -115,3 +115,27 @@ request; the guest sends it manually. Closing the dialog clears contact details.
 The owner code remains unavailable to anonymous public users, and real promotion
 codes still require server-side configuration. Rental terms, minimum stays,
 checkout holds, durable booking writes, confirmation and payment are pending.
+
+## Rental agreement and house rules (Version DS-2026-12-28-v1)
+
+The approved guest policy is in `data/rental-agreement.mjs`: 4 PM check-in,
+10 AM checkout (Eastern), property-specific listed occupancy, no parties or indoor
+smoking/vaping, 10 PM–8 AM quiet hours, shared parking, pet disclosure and $100
+per-stay pet fee, and reasonable, documented extraordinary cleaning or damage
+costs only. Pre-arrival cancellation rules: 100% refund at least 14 days before
+check-in; 50% of lodging paid at least 7 but under 14 days; no lodging refund under
+7 days. Cleaning and pet fees paid are fully refundable before check-in.
+
+The review flow now opens a readable terms screen and requires an unchecked-by-
+default affirmative agreement checkbox before generating its copyable email.
+The copyable email includes version and acknowledgement time only if the guest,
+property, dates, party and pet details match the accepted request. This is a
+guest-authored email acknowledgement, not a server-verified signature, payment,
+inventory hold, or confirmed reservation. The separate phone/email inquiry
+remains available. Before instant booking, store an immutable server-side
+agreement version/snapshot and server timestamp with each reservation, require
+fresh acknowledgement for changes, and include the accepted agreement in the
+confirmation. Implement and test actual cancellation/refund calculation during
+payment integration. Verify certificate-specific legal occupancy, permits,
+required taxes, and have the final legal agreement reviewed before live checkout.
+OWNERSTAY and SMS owner approval remain deferred and are not part of this release.
