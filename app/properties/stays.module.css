@@ -197,7 +197,7 @@
 .calendarSummary { display:grid; gap:10px; padding:12px; background:#f4f6f0; border:1px solid #d6dfd6; border-radius:9px; }
 .calendarSummary > div:first-child { display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:.95rem; }
 .calendarSummary p { margin:0; }.calendarSummary a { color:#245e68; text-decoration:underline; }
-.promoForm { display:flex; align-items:end; gap:8px; }.promoForm label { flex:1; min-width:0; display:grid; gap:5px; font-size:.78rem; font-weight:650; }.promoForm input { border:1px solid #c8d4ce; border-radius:6px; font:inherit; font-weight:400; padding:10px; height:41px; width:100%; min-width:0; }.promoForm button { height:41px; }
+.promoForm { display:flex; align-items:flex-end; gap:8px; }.promoForm label { flex:1; min-width:0; display:grid; gap:5px; font-size:.78rem; font-weight:650; }.promoForm input { border:1px solid #c8d4ce; border-radius:6px; font:inherit; font-weight:400; padding:10px; height:41px; width:100%; min-width:0; }.promoForm button { height:41px; }
 @media(max-width:510px) { .calendarBox { padding:7px; }.calendarGrid { gap:3px; }.calendarDay { min-height:43px; font-size:.83rem; }.calendarFields > * { padding:8px 5px; }.calendarFields strong { font-size:.77rem; }.calendarSummary { padding:10px; } }
 
 /* Transparent stay total, with flat per-reservation fees. */
@@ -224,3 +224,36 @@
 .photoFrame img[src$="/beach-house-3.webp"], .largePhoto img[src$="/beach-house-3.webp"], .thumbImage img[src$="/beach-house-3.webp"] { filter: contrast(.94) brightness(1.03) saturate(.96); }
 .photoFrame img[src$="/beach-house-4.webp"], .largePhoto img[src$="/beach-house-4.webp"], .thumbImage img[src$="/beach-house-4.webp"] { filter: contrast(.97) brightness(1.015) saturate(.97); }
 .photoFrame img[src$="/beach-house-5.webp"], .largePhoto img[src$="/beach-house-5.webp"], .thumbImage img[src$="/beach-house-5.webp"] { filter: contrast(.97) brightness(1.015) saturate(.97); }
+
+/* Direct booking details and review use the existing property-dialog style. */
+.directDetailsScreen { display:grid; gap:15px; }
+.directDetailsScreen h2:focus { outline:none; }
+.directDetailsScreen .dialogIntro { margin:0; }
+.bookingSteps { display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:.78rem; color:#52656c; }
+.bookingSteps .textButton { font-size:inherit; }
+.bookingSteps strong { color:#173442; }
+.reviewStay { display:grid; grid-template-columns:92px minmax(0,1fr) auto; gap:12px; align-items:start; padding:12px; border:1px solid #d6dfd6; border-radius:10px; background:#f4f6f0; }
+.reviewStay img { width:92px; height:78px; object-fit:cover; border-radius:6px; }
+.reviewStay > div { display:grid; gap:3px; min-width:0; font-size:.82rem; color:#52656c; }
+.reviewStay strong { color:#173442; font-size:.94rem; }
+.reviewStay .textButton { font-size:.8rem; }
+.reviewSection { display:grid; gap:12px; padding:15px; background:#fff; border:1px solid #d6dfd6; border-radius:10px; overflow-wrap:anywhere; }
+.reviewSection h3,.reviewDeposit h3 { margin:0; font-family:Georgia,serif; font-size:1.25rem; font-weight:400; }
+.reviewSection p { margin:0; font-size:.87rem; color:#52656c; line-height:1.55; }
+.reviewSectionHeading { display:flex; justify-content:space-between; align-items:center; gap:10px; }
+.reviewSection .finePrint { font-size:.77rem; }
+.nightlyDetails { border-top:1px solid #e4e7df; padding-top:10px; font-size:.8rem; color:#52656c; }
+.nightlyDetails summary { font-weight:650; color:#245e68; cursor:pointer; }
+.nightlyDetails > div { display:grid; gap:6px; padding-top:10px; }
+.nightlyDetails > div > div { display:flex; justify-content:space-between; gap:8px; }
+.reviewDeposit,.reviewNotice { display:grid; gap:6px; padding:13px; border:1px solid #d6dfd6; border-radius:8px; background:#f4f6f0; }
+.reviewDeposit p,.reviewNotice p { margin:0; color:#52656c; font-size:.81rem; line-height:1.55; }
+.reviewDeposit strong,.reviewNotice strong { font-size:.88rem; }
+.directDetailsScreen > .textButton { min-height:38px; }
+.calendarSummary > .emailReserveAction { margin:0; }
+@media(max-width:510px) {
+  .reviewStay { grid-template-columns:68px minmax(0,1fr); gap:9px; }
+  .reviewStay img { width:68px; height:68px; }
+  .reviewStay .textButton { grid-column:2; justify-self:start; }
+  .reviewSection { padding:12px; }
+}

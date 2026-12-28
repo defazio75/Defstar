@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { propertyToday, sixMonthLimit, insideWindow, stayNights } from '../../data/booking-dates.mjs';
 import { nextDay } from '../../data/stay-dates.mjs';
+import { reviewQuote } from '../../data/reservation-review.mjs';
 import { stayPrice } from '../../data/booking-price.mjs';
 import styles from './stays.module.css';
 import { contact } from '../contact-details';
@@ -15,14 +16,16 @@ function moveMonth(month,by){const d=new Date(month+'T00:00:00Z');d.setUTCMonth(
 const firstOfMonth=date=>date.slice(0,7)+'-01';
 function fallback(){const today=propertyToday();return {today,limit:sixMonthLimit(today),days:[],availability:'unverified',syncedAt:null};}
 
-export default function DirectBookingCalendar({stay,arrival,departure,guests,titleId,descriptionId,headingRef,onBack,onEmail}) {
+export default function DirectBookingCalendar({stay,arrival,departure,guests,titleId,descriptionId,headingRef,onBack,onEmail,onContinue,initialTrip}) {
  const [data,setData]=useState(fallback);
- const [month,setMonth]=useState(()=>firstOfMonth(propertyToday()));
- const [start,setStart]=useState(arrival||'');const [end,setEnd]=useState(departure||'');
- const [party,setParty]=useState(Number(guests)>=1&&Number(guests)<=stay.guests?Number(guests):1);
- const [bringingPets,setBringingPets]=useState(false);
+ const [month,setMonth]=useState(()=>firstOfMonth(initialTrip?.arrival||arrival||propertyToday()));
+ const [start,setStart]=useState(initialTrip?.arrival||arrival||'');const [end,setEnd]=useState(initialTrip?.departure||departure||'');
+ const [party,setParty]=useState(initialTrip?.guests||(Number(guests)>=1&&Number(guests)<=stay.guests?Number(guests):1));
+ const [bringingPets,setBringingPets]=useState(initialTrip?.bringingPets||false);
  const [loading,setLoading]=useState(true);const [retry,setRetry]=useState(0);
- const [code,setCode]=useState('');const [quote,setQuote]=useState(null);const [applying,setApplying]=useState(false);const [message,setMessage]=useState('');
+ const [code,setCode]=useState(initialTrip?.code||'');const [quote,setQuote]=useState(null);const [applying,setApplying]=useState(false);const [message,setMessage]=useState('');
+ const [checking,setChecking]=useState(false);const requestRef=useRef(null);
+ useEffect(()=>()=>{requestRef.current?.abort();requestRef.current=null;},[]);
  const lookup=useMemo(()=>new Map(data.days.map(d=>[d.date,d])),[data.days]);
  const firstMonth=firstOfMonth(data.today),lastMonth=firstOfMonth(data.limit);
  useEffect(()=>{
@@ -49,7 +52,7 @@ export default function DirectBookingCalendar({stay,arrival,departure,guests,tit
  const amount=cents=>Number.isSafeInteger(cents)?money(cents):'—';
  const days=[];const first=new Date(month+'T00:00:00Z').getUTCDay();for(let i=0;i<first;i++)days.push(null);
  for(let d=month;d<moveMonth(month,1);d=nextDay(d))days.push(d);
- function resetQuote(){setQuote(null);setMessage('');}
+ function resetQuote(){requestRef.current?.abort();requestRef.current=null;setApplying(false);setChecking(false);setQuote(null);setMessage('');}
  function select(date){
    resetQuote();
    if(start&&!end&&date>start){
@@ -60,18 +63,36 @@ export default function DirectBookingCalendar({stay,arrival,departure,guests,tit
    if(date>=data.limit||lookup.get(date)?.blocked===true)return;
    setStart(date);setEnd('');
  }
- async function applyCode(){
-   if(!selected.length||hasBlocked||!code.trim())return;
-   const snapshot={start,end,party,code,bringingPets};setApplying(true);setMessage('');setQuote(null);
+ async function checkQuote(continueToDetails=false){
+   if(!selected.length||hasBlocked||(!continueToDetails&&!code.trim()))return;
+   const snapshot={start,end,party,code,bringingPets};
+   const trip={arrival:start,departure:end,guests:party,bringingPets,code:code.trim()};
+   requestRef.current?.abort();
+   const controller=new AbortController();requestRef.current=controller;
+   const timer=setTimeout(()=>controller.abort(),65000);
+   if(continueToDetails)setChecking(true);else setApplying(true);
+   setMessage('');setQuote(null);
    try{
-     const response=await fetch(`${API}/v1/properties/${stay.slug}/quote`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({start,end,guests:party,bringingPets,code:code.trim()}),signal:AbortSignal.timeout(65000)});
-     const result=await response.json();if(!response.ok)throw Error(result.error||'Unable to check this code.');
+     const response=await fetch(`${API}/v1/properties/${stay.slug}/quote`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({start,end,guests:party,bringingPets,code:trip.code}),signal:controller.signal});
+     const result=await response.json();
+     if(requestRef.current!==controller)return;
+     if(!response.ok)throw Error(response.status===400&&result.error?result.error:'Unable to check your stay. Please try again.');
      setQuote({...snapshot,response:result});
-   }catch{setMessage('Unable to check your code right now. Please ask DefStar.');}finally{setApplying(false);}
+     if(continueToDetails){
+       const estimate=reviewQuote({trip,quote:result,today:data.today,capacity:stay.guests});
+       onContinue({...trip,estimate});
+     }
+   }catch(err){
+     if(requestRef.current===controller&&!controller.signal.aborted)setMessage(err.message||'Unable to verify your stay. Please try again.');
+     if(requestRef.current===controller&&controller.signal.aborted)setMessage('Availability check timed out. Please try again.');
+   }finally{
+     clearTimeout(timer);
+     if(requestRef.current===controller){requestRef.current=null;setApplying(false);setChecking(false);}
+   }
  }
  return <div className={styles.directCalendarScreen}>
    <h2 id={titleId} ref={headingRef} tabIndex={-1}>Book directly</h2>
-   <p id={descriptionId} className={styles.dialogIntro}>Choose check-in and check-out dates within the next six months. Online payment is coming soon.</p>
+   <p id={descriptionId} className={styles.dialogIntro}>Choose your check-in and check-out dates, then review your stay. Online payment is coming soon.</p>
    <div className={styles.calendarStatus} role="status">
      {loading?'Checking availability…':data.availability==='synced'?'Availability synced with Airbnb. Confirm your stay with DefStar.':'Availability could not be verified. Contact us before making plans.'}
      {!loading&&data.availability!=='synced'&&<button type="button" className={styles.textButton} onClick={()=>setRetry(i=>i+1)}>Try again</button>}
@@ -106,10 +127,11 @@ export default function DirectBookingCalendar({stay,arrival,departure,guests,tit
        <div className={styles.priceTotal}><span>Total before taxes</span><strong>{hasPrice?money(pricing.totalBeforeTaxes):'—'}</strong></div>
      </div>
      <p className={styles.finePrint}>Includes cleaning and any selected pet fee. Applicable lodging taxes are not yet calculated.</p>
-     <div className={styles.promoForm}><label>Discount code (optional)<input value={code} maxLength={64} onChange={e=>{setCode(e.target.value);resetQuote();}} placeholder="Enter code" autoComplete="off" /></label><button className={styles.copySecondary} disabled={applying||!code.trim()||!selected.length||hasBlocked} type="button" onClick={applyCode}>{applying?'Checking…':'Apply'}</button></div>
-     {currentQuote&&<p role="status" className={styles.finePrint}>{currentQuote.promotionStatus==='applied'?`Discount applied: ${money(currentQuote.discount)}`:currentQuote.promotionStatus==='pricing_pending'?'Rates are not available to calculate this discount yet.':'This code is not available for the selected stay.'}</p>}
+     <div className={styles.promoForm}><label>Discount code (optional)<input value={code} maxLength={64} onChange={e=>{setCode(e.target.value);resetQuote();}} placeholder="Enter code" autoComplete="off" /></label><button className={styles.copySecondary} disabled={applying||checking||!code.trim()||!selected.length||hasBlocked} type="button" onClick={()=>checkQuote(false)}>{applying?'Checking…':'Apply'}</button></div>
+     {currentQuote&&currentQuote.promotionStatus!=='none'&&<p role="status" className={styles.finePrint}>{currentQuote.promotionStatus==='applied'?`Discount applied: ${money(currentQuote.discount)}`:currentQuote.promotionStatus==='pricing_pending'?'Rates are not available to calculate this discount yet.':'This code is not available for the selected stay.'}</p>}
      {message&&<p role="alert" className={styles.error}>{message}</p>}
-     <button type="button" className={styles.primary} disabled={!selected.length||hasBlocked} onClick={()=>onEmail({arrival:start,departure:end,guests:party,pets:bringingPets?'yes':'no',estimate:hasPrice?{lodgingSubtotal:pricing.lodgingSubtotal,cleaningFeeCents:pricing.cleaningFeeCents,petFeeCents:pricing.petFeeCents,discount:pricing.discount,totalBeforeTaxes:pricing.totalBeforeTaxes}:null})}>Email reservation request <span aria-hidden="true">→</span></button>
+     <button type="button" className={styles.primary} disabled={loading||checking||applying||!selected.length||hasUnknown||!hasPrice} onClick={()=>checkQuote(true)}>{checking?'Checking availability and price…':'Continue to guest details'} <span aria-hidden="true">→</span></button>
+     <button type="button" className={styles.emailReserveAction} disabled={!selected.length||hasBlocked||checking} onClick={()=>onEmail({arrival:start,departure:end,guests:party,pets:bringingPets?'yes':'no',estimate:hasPrice?{lodgingSubtotal:pricing.lodgingSubtotal,cleaningFeeCents:pricing.cleaningFeeCents,petFeeCents:pricing.petFeeCents,discount:pricing.discount,totalBeforeTaxes:pricing.totalBeforeTaxes}:null})}>Email reservation request instead</button>
      <p className={styles.finePrint}>No booking or payment is made here. Call <a href={contact.phoneHref}>{contact.phoneDisplay}</a> or email us to confirm your reservation.</p>
    </div>
    <button type="button" className={styles.textButton} onClick={onBack}>← Back to reservation options</button>

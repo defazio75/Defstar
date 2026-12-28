@@ -2,24 +2,37 @@
 
 import { useEffect, useRef, useState } from "react";
 import { contact } from "../contact-details";
-import { localToday, nextDay, nightsBetween, validStay } from "../../data/stay-dates.mjs";
+import { nextDay, nightsBetween, validStay } from "../../data/stay-dates.mjs";
+import { propertyToday } from "../../data/booking-dates.mjs";
 import { buildReservationRequest } from "../../data/reservation-email.mjs";
 import styles from "./stays.module.css";
 
 export default function ReservationEmailForm({ stay, arrival: selectedArrival, departure: selectedDeparture, guests: selectedGuests, calendarTrip, titleId, descriptionId, onBack }) {
-  const today = localToday();
+  const today = propertyToday();
   const party = Number(selectedGuests);
   const hasGuests = Number.isInteger(party) && party >= 1 && party <= stay.guests;
   const hasDates = validStay(selectedArrival, selectedDeparture, hasGuests ? party : 1, stay.guests, today);
   const [arrival, setArrival] = useState(hasDates ? selectedArrival : "");
   const [departure, setDeparture] = useState(hasDates ? selectedDeparture : "");
   const [guests, setGuests] = useState(hasGuests ? String(party) : "");
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
+  const [name, setName] = useState(calendarTrip?.guestDetails?.name || "");
+  const [email, setEmail] = useState(calendarTrip?.guestDetails?.email || "");
+  const [phone, setPhone] = useState(calendarTrip?.guestDetails?.phone || "");
   const [pets, setPets] = useState(calendarTrip?.pets === "yes" || calendarTrip?.pets === "no" ? calendarTrip.pets : "");
-  const [petDetails, setPetDetails] = useState("");
-  const [notes, setNotes] = useState("");
-  const [request, setRequest] = useState(null);
+  const [petDetails, setPetDetails] = useState(calendarTrip?.guestDetails?.petDetails || "");
+  const [notes, setNotes] = useState(calendarTrip?.guestDetails?.notes || "");
+  const [request, setRequest] = useState(() => {
+    // A reviewed direct stay already has all required guest details. Move
+    // directly to the copyable email, with an edit option if needed.
+    if (!calendarTrip?.guestDetails || !hasDates || !hasGuests) return null;
+    try {
+      return buildReservationRequest({
+        recipient:contact.reservationEmail,stay,arrival:selectedArrival,
+        departure:selectedDeparture,guests:party,...calendarTrip.guestDetails,
+        pets:calendarTrip.pets,estimate:calendarTrip.estimate,discountCode:calendarTrip.code,
+      },today);
+    } catch { return null; }
+  });
   const [error, setError] = useState("");
   const [copyStatus, setCopyStatus] = useState("");
   const headingRef = useRef(null);
@@ -41,7 +54,7 @@ export default function ReservationEmailForm({ stay, arrival: selectedArrival, d
     try {
       const result = buildReservationRequest({
         recipient: contact.reservationEmail,
-        stay, arrival, departure, guests, name, phone, pets, petDetails, notes, estimate,
+        stay, arrival, departure, guests, name, email, phone, pets, petDetails, notes, estimate, discountCode:estimate&&calendarTrip?.code,
       }, today);
       setRequest(result);
     } catch (err) {
@@ -99,6 +112,7 @@ export default function ReservationEmailForm({ stay, arrival: selectedArrival, d
       <form className={styles.bookingForm} onSubmit={generate} onChange={() => { if (error) setError(""); }}>
         <div className={styles.emailFormGrid}>
           <label>Full name<input autoComplete="name" required maxLength={100} value={name} onChange={e => setName(e.target.value)} /></label>
+          <label>Email address (optional)<input type="email" autoComplete="email" maxLength={254} value={email} onChange={e=>setEmail(e.target.value)} /></label>
           <label>Phone number<input type="tel" autoComplete="tel" required maxLength={50} value={phone} onChange={e => setPhone(e.target.value)} /></label>
           <label>Check-in<input type="date" required min={today} value={arrival} onChange={e => {setArrival(e.target.value); if (departure && departure <= e.target.value) setDeparture("");}} /></label>
           <label>Check-out<input type="date" required min={nextDay(arrival) || today} value={departure} onChange={e => setDeparture(e.target.value)} /></label>

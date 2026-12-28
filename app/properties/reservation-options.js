@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { contact } from "../contact-details";
 import { nightsBetween } from "../../data/stay-dates.mjs";
 import ReservationEmailForm from "./reservation-email-form";
+import DirectReservationDetails from "./direct-reservation-details";
 import DirectBookingCalendar from "./direct-booking-calendar";
 import styles from "./stays.module.css";
 
@@ -15,6 +16,8 @@ export default function ReservationOptions({ stay, arrival, departure, guests, c
   const emailButtonRef = useRef(null);
   const [stage, setStage] = useState("options");
   const [calendarTrip, setCalendarTrip] = useState(null);
+  const [directTrip, setDirectTrip] = useState(null);
+  const [guestDetails, setGuestDetails] = useState({name:"",email:"",phone:"",petDetails:"",notes:""});
   const titleId = useId();
   const descriptionId = useId();
   const nights = nightsBetween(arrival, departure);
@@ -24,6 +27,8 @@ export default function ReservationOptions({ stay, arrival, departure, guests, c
   function openOptions() {
     setStage("options");
     setCalendarTrip(null);
+    setDirectTrip(null);
+    setGuestDetails({name:"",email:"",phone:"",petDetails:"",notes:""});
     if (dialogRef.current && !dialogRef.current.open) dialogRef.current.showModal();
   }
 
@@ -33,6 +38,7 @@ export default function ReservationOptions({ stay, arrival, departure, guests, c
 
   function handleClose() {
     setStage("options");
+    setCalendarTrip(null);setDirectTrip(null);setGuestDetails({name:"",email:"",phone:"",petDetails:"",notes:""});
     triggerRef.current?.focus();
   }
 
@@ -105,8 +111,10 @@ export default function ReservationOptions({ stay, arrival, departure, guests, c
             </>
           ) : stage === "email" ? (
             <ReservationEmailForm stay={stay} arrival={calendarTrip?.arrival || arrival} departure={calendarTrip?.departure || departure} guests={calendarTrip?.guests || guests} calendarTrip={calendarTrip} titleId={titleId} descriptionId={descriptionId} onBack={goBack} />
+          ) : stage === "details" ? (
+            <DirectReservationDetails stay={stay} trip={directTrip} details={guestDetails} onDetailsChange={setGuestDetails} titleId={titleId} descriptionId={descriptionId} onBack={()=>setStage("direct")} onEmail={trip=>{setCalendarTrip(trip);setStage("email");}} />
           ) : (
-            <DirectBookingCalendar stay={stay} arrival={arrival} departure={departure} guests={guests} titleId={titleId} descriptionId={descriptionId} headingRef={directHeadingRef} onBack={goBack} onEmail={trip => {setCalendarTrip(trip);setStage("email");}} />
+            <DirectBookingCalendar stay={stay} arrival={arrival} departure={departure} guests={guests} titleId={titleId} descriptionId={descriptionId} headingRef={directHeadingRef} onBack={goBack} initialTrip={directTrip} onContinue={trip=>{setDirectTrip(trip);setStage("details");}} onEmail={trip => {setCalendarTrip(trip);setStage("email");}} />
           )}
         </div>
       </dialog>

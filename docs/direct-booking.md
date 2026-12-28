@@ -98,3 +98,20 @@ Authenticated manual entry, atomic availability checks spanning imported calenda
 ranges and local occupancy, booking holds/expiry worker, authenticated payment
 webhooks, email provider, guest terms and taxes are still pending. Unique occupied
 property/night keys reject conflicting local holds or confirmed reservations.
+
+## Reservation experience — Phase 2, guest details and review (step 1)
+
+Existing calendar and quote routes remain read-only. Continue to guest details
+requires the server's current calendar quote, a complete price, and successful
+validation of any entered discount (invalid codes must be removed or changed).
+The guest enters name, email, phone, pet details if applicable, and optional
+notes. The review itemizes nights, fees, discount, pre-tax total, and the separate
+planned security authorization ($250 or waived for a valid applied promotion).
+This does not place an authorization or collect payment. It is an estimate, not
+an availability or price lock; the existing iCal cache and upstream lag persist.
+No personal information is sent to the API or persisted in the browser. The
+reviewed information can be converted directly to the existing copyable email
+request; the guest sends it manually. Closing the dialog clears contact details.
+The owner code remains unavailable to anonymous public users, and real promotion
+codes still require server-side configuration. Rental terms, minimum stays,
+checkout holds, durable booking writes, confirmation and payment are pending.

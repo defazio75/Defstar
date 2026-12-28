@@ -1,7 +1,7 @@
 import { localToday, nightsBetween, validStay } from "./stay-dates.mjs";
 
 /** A copyable request is only an inquiry: do not transmit or confirm a booking. */
-export function buildReservationRequest({ recipient, stay, name, phone, arrival, departure, guests, pets, petDetails, notes, estimate }, today = localToday()) {
+export function buildReservationRequest({ recipient, stay, name, email, phone, arrival, departure, guests, pets, petDetails, notes, estimate, discountCode }, today = localToday()) {
   const clean = value => String(value ?? "").trim();
   const fullName = clean(name);
   const phoneNumber = clean(phone);
@@ -32,6 +32,7 @@ export function buildReservationRequest({ recipient, stay, name, phone, arrival,
     "",
     "Full name: " + fullName,
     "Phone number: " + phoneNumber,
+    ...(clean(email)?["Email address: " + clean(email)]:[]),
     "Check-in: " + arrival,
     "Check-out: " + departure,
     "Nights: " + nights,
@@ -39,6 +40,7 @@ export function buildReservationRequest({ recipient, stay, name, phone, arrival,
     "Pets: " + (pets === "yes" ? "Yes - " + details : "No"),
     "Special requests or questions: " + (clean(notes) || "None"),
     ...priceLines,
+    ...(priceLines.length && estimate?.discount>0 && /^[A-Z0-9_-]{1,64}$/i.test(clean(discountCode))?["Discount code to verify: "+clean(discountCode)]:[]),
     "",
     "Please let me know whether these dates are available and the total cost, including fees and taxes.",
     "",
