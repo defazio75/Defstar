@@ -116,7 +116,7 @@ The owner code remains unavailable to anonymous public users, and real promotion
 codes still require server-side configuration. Rental terms, minimum stays,
 checkout holds, durable booking writes, confirmation and payment are pending.
 
-## Rental agreement and house rules (Version DS-2026-12-28-v2)
+## Rental agreement and house rules (Version DS-2026-12-28-v3)
 
 The approved guest policy is in `data/rental-agreement.mjs`: 4 PM check-in,
 10 AM checkout (Eastern), property-specific listed occupancy, no parties or indoor
@@ -135,6 +135,12 @@ guest control are excluded except to the extent the guest caused or contributed
 to the damage. No specific appliance-failure exemption is included. Itemized
 evidence, an opportunity to dispute, and no duplicate recovery remain essential.
 No new payment or collection automation is introduced.
+
+Version 3 simplifies the public authorization wording without advertising the
+discount-related exemption. The quote and review calculations are unchanged;
+a guest with a valid applied exemption sees only the authorization required for
+their own reservation. The agreement retains the 48-hour release policy and
+responsibility for documented damages regardless of authorization status.
 
 The review flow now opens a readable terms screen and requires an unchecked-by-
 default affirmative agreement checkbox before generating its copyable email.

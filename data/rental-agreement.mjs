@@ -1,7 +1,7 @@
 // Versioned, readable rental terms. Change VERSION when any guest-facing term
 // changes. The booking API must eventually persist a server-side version and
 // immutable terms snapshot at confirmation; a browser checkbox isn't a booking.
-export const AGREEMENT_VERSION='DS-2026-12-28-v2';
+export const AGREEMENT_VERSION='DS-2026-12-28-v3';
 export const CHECK_IN_TIME='4:00 PM';
 export const CHECK_OUT_TIME='10:00 AM';
 export const QUIET_HOURS='10:00 PM–8:00 AM';
@@ -42,13 +42,13 @@ export function rentalAgreement(stay) {
         'The cleaning fee covers normal turnover, including ordinary laundry, routine kitchen and bathroom cleaning and reasonable use. Ordinary wear and normal dirty dishes are not treated as damage.',
         'The primary guest is financially responsible for reasonable, documented additional costs beyond normal turnover resulting from damage, missing property, excessive cleaning, or violations of this agreement attributable to the guest, their group, visitors or pets. Examples include excessive trash, significant grease or baked-on food requiring extraordinary labor, exceptional staining, smoke remediation, missing items or damaged furnishings or linens. Costs may include actual additional cleaner labor, repair or reasonable replacement where warranted, not an automatic penalty.',
         'Guests shall not be held financially responsible for ordinary wear and tear, pre-existing damage, weather-related damage, natural disasters, or other circumstances beyond their reasonable control, except to the extent that their actions, negligence, or misconduct caused or contributed to the damage.',
-        'The $250 security authorization does not constitute a maximum limit of liability. A discounted stay or a waived or released security authorization does not eliminate responsibility for documented damage or extraordinary cleaning.',
+        'The $250 security authorization does not constitute a maximum limit of liability. Guest responsibility for documented damage or extraordinary cleaning continues regardless of whether a security authorization is held or released.',
         'Where recoverable costs exceed the security authorization, or where no authorization applies, DefStar Management and/or the property owner reserve the right to pursue reimbursement of the outstanding balance through direct invoicing, applicable insurance claims, lawful collection procedures, or civil legal proceedings, as permitted by applicable law. An insurer may exercise applicable recovery rights under its policy. Payments and insurance recoveries will be accounted for as required by law to avoid duplicate recovery.',
         'DefStar will provide notice and an itemized statement of the reasonable, documented costs, with available supporting evidence of guest responsibility, before seeking additional payment. Guests may respond or dispute the claim.'
       ]},
       {title:'Payment and security authorization',items:[
         'Full payment is required for a standard confirmed direct reservation when online checkout becomes available; partial payments are not offered. All final charges, discounts, fees and applicable taxes will be disclosed before payment.',
-        'Standard direct reservations without a valid applied discount will require a separate $250 temporary credit or debit card authorization, rather than a $250 charge. Reservations with a valid applied discount are exempt from this authorization.',
+        'Standard direct reservations will require a $250 temporary credit or debit card authorization to protect from immediate but repairable damages.',
         'If no outstanding documented claim requires review, DefStar intends to release the authorization 48 hours after checkout. Card issuer and processor timing or authorization limits can affect when funds become available. No authorization is placed on this request screen.',
         'Any eligible capture or separate damage charge must be supported by the agreed terms, applicable law, card network and payment rules; DefStar will not automatically capture the entire hold merely because a concern was reported.'
       ]},

@@ -71,7 +71,7 @@ export default function DirectReservationDetails({stay,trip,details,onDetailsCha
       </section>
       <section className={styles.reviewDeposit}>
         <h3>Security deposit</h3>
-        {pricing.securityAuthorizationCents>0?<><strong>{money(pricing.securityAuthorizationCents)} separate card authorization</strong><p>For future direct bookings, this is a temporary hold, not part of the rental payment. Our planned release is 48 hours after checkout, subject to card authorization limits and any damage review. No hold is placed here.</p></>:<><strong>Waived</strong><p>Your valid applied discount qualifies for a security deposit exemption. No hold is placed here.</p></>}
+        {pricing.securityAuthorizationCents>0?<><strong>{money(pricing.securityAuthorizationCents)} separate card authorization</strong><p>For future direct bookings, this is a temporary hold, not part of the rental payment. Our planned release is 48 hours after checkout, subject to card authorization limits and any damage review. No hold is placed here.</p></>:<><strong>Waived</strong><p>No security authorization is required for this reservation. No hold is placed here.</p></>}
       </section>
       <div className={styles.reviewNotice}><strong>Online payment is coming soon.</strong><p>No payment, booking or email has been sent. Review the rental agreement and house rules, then prepare a copyable email with your details.</p></div>
       <button type="button" className={styles.primary} onClick={()=>setAgreement(true)}>Review rental agreement <span aria-hidden="true">→</span></button>
