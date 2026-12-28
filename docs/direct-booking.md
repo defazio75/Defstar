@@ -16,3 +16,28 @@ Before instant booking:
 - Obtain approved cancellation, deposit, damage and rental agreements and applicable
   compliance requirements; add confirmation, admin access, audit logs and alerts.
 - Add transaction and integration tests before enabling instant booking.
+
+
+## Phase 2 — read-only direct calendar and pricing foundation
+
+The public static site calls a separate free Node web service for calendar data and
+server-validated estimate/promotion requests. No direct reservation is created in
+this phase. Airbnb feeds are configured in Render environment variables
+`HOUSE_ICAL_URL` and `COTTAGE_ICAL_URL`; never put these links in frontend or source.
+The API exposes only dates, blocked/open/unknown state, optional rate, and sync time.
+A rolling six-month limit in America/New_York applies to checkout as well as nights.
+Airbnb calendar export is one-way and can lag; open dates are not guaranteed.
+The server caches a successful feed for five minutes; malformed, unavailable or
+unsupported feeds expire to unknown rather than being interpreted as open.
+
+Configure the two independent twelve-month tables in `booking-api/rates.mjs`, with
+USD cents `[Sun–Thu, Fri–Sat]` per month. Rates are intentionally null until the
+owner provides approved values. Exact-date overrides take priority. No cleaning
+fee, taxes, card charges, cancellation policy or minimum-stay requirement has been
+assumed. Quote totals are lodging-only. Normal promo codes can be configured
+server-side via `PROMO_CODES_JSON`; none are activated yet. The special owner stay
+code is reserved in `OWNER_STAY_CODE`; it is rejected for public quote issuance
+and cannot waive charges or authorize a booking until authenticated owner access,
+durable reservations and synchronization are implemented. Usage caps likewise
+require durable storage and are not yet enabled. The existing phone/email flow
+remains available, including prefilled dates from the direct calendar.

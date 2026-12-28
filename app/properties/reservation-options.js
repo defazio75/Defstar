@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { contact } from "../contact-details";
 import { nightsBetween } from "../../data/stay-dates.mjs";
 import ReservationEmailForm from "./reservation-email-form";
+import DirectBookingCalendar from "./direct-booking-calendar";
 import styles from "./stays.module.css";
 
 export default function ReservationOptions({ stay, arrival, departure, guests, className }) {
@@ -13,6 +14,7 @@ export default function ReservationOptions({ stay, arrival, departure, guests, c
   const directButtonRef = useRef(null);
   const emailButtonRef = useRef(null);
   const [stage, setStage] = useState("options");
+  const [calendarTrip, setCalendarTrip] = useState(null);
   const titleId = useId();
   const descriptionId = useId();
   const nights = nightsBetween(arrival, departure);
@@ -21,6 +23,7 @@ export default function ReservationOptions({ stay, arrival, departure, guests, c
 
   function openOptions() {
     setStage("options");
+    setCalendarTrip(null);
     if (dialogRef.current && !dialogRef.current.open) dialogRef.current.showModal();
   }
 
@@ -74,7 +77,7 @@ export default function ReservationOptions({ stay, arrival, departure, guests, c
           {stage === "options" ? (
             <>
               <h2 id={titleId}>Make a reservation</h2>
-              <p id={descriptionId} className={styles.dialogIntro}>Reserve by phone or email today. Online booking is coming soon.</p>
+              <p id={descriptionId} className={styles.dialogIntro}>Reserve by phone or email, or explore the direct booking calendar.</p>
               {(nights > 0 || hasGuestCount) && (
                 <div className={styles.reservationTrip} aria-label="Your requested stay">
                   {nights > 0 && <span>{arrival} – {departure} · {nights} {nights === 1 ? "night" : "nights"}</span>}
@@ -94,28 +97,20 @@ export default function ReservationOptions({ stay, arrival, departure, guests, c
                 </div>
                 <div className={styles.reservationChoice}>
                   <h3>Online booking</h3>
-                  <p>Choose your dates and book directly on our website in the future.</p>
+                  <p>View the calendar, choose your dates and check availability. Online checkout is coming soon.</p>
                   <button ref={directButtonRef} className={styles.directAction} type="button" onClick={() => setStage("direct")}>Book Directly <span aria-hidden="true">→</span></button>
                 </div>
               </div>
               <p className={styles.reservationNote}>Rates and availability are confirmed by DefStar. No reservation is made or payment collected here.</p>
             </>
           ) : stage === "email" ? (
-            <ReservationEmailForm stay={stay} arrival={arrival} departure={departure} guests={guests} titleId={titleId} descriptionId={descriptionId} onBack={goBack} />
+            <ReservationEmailForm stay={stay} arrival={calendarTrip?.arrival || arrival} departure={calendarTrip?.departure || departure} guests={calendarTrip?.guests || guests} titleId={titleId} descriptionId={descriptionId} onBack={goBack} />
           ) : (
-            <div className={styles.comingSoon}>
-              <div className={styles.comingIcon} aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M12 14v3M12 17h3"/></svg>
-              </div>
-              <h2 id={titleId} ref={directHeadingRef} tabIndex={-1}>Coming soon</h2>
-              <p id={descriptionId}>Direct online booking is on its way. In the meantime, call or email our team to reserve this property.</p>
-              <a className={styles.callAction} href={contact.phoneHref}>Call {contact.phoneDisplay}</a>
-              <button type="button" className={styles.emailReserveAction} onClick={() => setStage("email")}>Email reservation request</button>
-              <button className={styles.textButton} type="button" onClick={goBack}>← Back to reservation options</button>
-            </div>
+            <DirectBookingCalendar stay={stay} arrival={arrival} departure={departure} guests={guests} titleId={titleId} descriptionId={descriptionId} headingRef={directHeadingRef} onBack={goBack} onEmail={trip => {setCalendarTrip(trip);setStage("email");}} />
           )}
         </div>
       </dialog>
     </>
   );
 }
+
