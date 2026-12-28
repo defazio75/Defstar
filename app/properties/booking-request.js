@@ -37,7 +37,7 @@ export default function BookingRequest({ stay }) {
       )}
       <div className={styles.reservationCardActions}>
         <ReservationOptions stay={stay} {...trip} className={styles.primary} />
-        <p className={styles.finePrint}>Online booking is coming soon. Reservations are currently made by phone.</p>
+        <p className={styles.finePrint}>Online booking is coming soon. Contact us by phone or email to reserve.</p>
       </div>
       <div className={styles.callBlock}>Call us directly: <a href={contact.phoneHref}>{contact.phoneDisplay}</a></div>
     </aside>

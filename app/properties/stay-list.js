@@ -42,7 +42,7 @@ export default function StayList({ homepage = false }) {
           <span className={styles.kicker}>Stay with DefStar · Huron, Ohio</span>
           {homepage ? <h2 id="home-properties-heading">Our properties</h2> : <h1 id="properties-heading">Find your Lake Erie getaway.</h1>}
         </div>
-        <p>Discover our vacation homes near Nickel Plate Beach. Reserve by phone with our team. Online booking is coming soon.</p>
+        <p>Discover our vacation homes near Nickel Plate Beach. Reserve by phone or email with our team. Online booking is coming soon.</p>
       </div>
       <form className={styles.searchBar} onSubmit={search}>
         <label>Check-in<input type="date" min={today || undefined} value={arrival} onChange={e => { setArrival(e.target.value); if (departure && departure <= e.target.value) setDeparture(""); }} required={!!departure} /></label>
@@ -51,7 +51,7 @@ export default function StayList({ homepage = false }) {
         <button type="submit" className={styles.primary}>Find a stay <span aria-hidden="true">→</span></button>
       </form>
       <div className={styles.resultLine} aria-live="polite">
-        <span>{applied ? shown.length + (shown.length === 1 ? " home" : " homes") + " for " + applied.guests + " guest" + (applied.guests === "1" ? "" : "s") + (nights ? " · " + nights + " night" + (nights === 1 ? "" : "s") : "") : "Two homes near Nickel Plate Beach"}. Dates and rates are confirmed by phone.</span>
+        <span>{applied ? shown.length + (shown.length === 1 ? " home" : " homes") + " for " + applied.guests + " guest" + (applied.guests === "1" ? "" : "s") + (nights ? " · " + nights + " night" + (nights === 1 ? "" : "s") : "") : "Two homes near Nickel Plate Beach"}. Dates and rates are confirmed by our team.</span>
         {applied && <button className={styles.textButton} onClick={reset} type="button">Reset search</button>}
       </div>
       <div className={styles.propertyGrid}>

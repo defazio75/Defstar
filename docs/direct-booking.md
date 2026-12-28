@@ -3,7 +3,7 @@
 The public property directory and detail pages use data/stays.js. The two properties
 are sourced from the owner-provided Airbnb listings. Five photos from each owner-supplied listing are stored as optimized local WebP assets in public/images/properties.
 
-This is the phone-first advertising release. The property cards and detail pages open a reservation-choice dialog with a click-to-call link and an online-booking coming-soon screen. The search filters by guest capacity, not live availability. Staff confirm rates and availability by phone. No inquiry submission, reservation, rate, inventory hold, payment or credit card data is recorded. The online request form and email delivery integration are planned for a future phase.
+This is the phone/email advertising release. The property cards and detail pages open a reservation-choice dialog with a click-to-call link, an email inquiry link inside the phone option, and an online-booking coming-soon screen. The email link opens an editable, property-specific draft to the configured reservation inbox; valid selected dates and guest count are prefilled. The guest completes and sends the message from their email app. The search filters by guest capacity, not live availability. Staff confirm rates and availability. No email is sent automatically and no reservation, rate, inventory hold, payment or credit card data is recorded. An on-site form delivery integration is planned for a future phase.
 
 Before instant booking:
 - Obtain approved nightly/seasonal rates, minimum stays, fees, occupancy rules and taxes.

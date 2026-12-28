@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { contact } from "../contact-details";
 import { nightsBetween } from "../../data/stay-dates.mjs";
+import { reservationMailto } from "../../data/reservation-email.mjs";
 import styles from "./stays.module.css";
 
 export default function ReservationOptions({ stay, arrival, departure, guests, className }) {
@@ -16,6 +17,7 @@ export default function ReservationOptions({ stay, arrival, departure, guests, c
   const nights = nightsBetween(arrival, departure);
   const party = Number(guests);
   const hasGuestCount = Number.isInteger(party) && party >= 1 && party <= stay.guests;
+  const emailHref = reservationMailto({ recipient: contact.reservationEmail, stay, arrival, departure, guests });
 
   function openOptions() {
     setStage("options");
@@ -71,7 +73,7 @@ export default function ReservationOptions({ stay, arrival, departure, guests, c
           {stage === "options" ? (
             <>
               <h2 id={titleId}>Make a reservation</h2>
-              <p id={descriptionId} className={styles.dialogIntro}>Reserve by phone today, or check back soon for online booking.</p>
+              <p id={descriptionId} className={styles.dialogIntro}>Reserve by phone or email today. Online booking is coming soon.</p>
               {(nights > 0 || hasGuestCount) && (
                 <div className={styles.reservationTrip} aria-label="Your requested stay">
                   {nights > 0 && <span>{arrival} – {departure} · {nights} {nights === 1 ? "night" : "nights"}</span>}
@@ -81,11 +83,13 @@ export default function ReservationOptions({ stay, arrival, departure, guests, c
               <div className={styles.reservationChoices}>
                 <div className={styles.reservationChoice}>
                   <h3>Call to reserve</h3>
-                  <p>Speak directly with DefStar to confirm rates and availability.</p>
+                  <p>Call us or email your requested dates and guest details. We’ll get back to you to confirm rates and availability.</p>
                   <a className={styles.callAction} href={contact.phoneHref}>
                     <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.79 19.79 0 0 1 2.12 4.2 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z" /></svg>
                     {contact.phoneDisplay}
                   </a>
+                  <a className={styles.emailReserveAction} href={emailHref}>Email reservation request</a>
+                  <p className={styles.emailActionNote}>Opens a prefilled email for you to review and send.</p>
                 </div>
                 <div className={styles.reservationChoice}>
                   <h3>Online booking</h3>
@@ -101,8 +105,9 @@ export default function ReservationOptions({ stay, arrival, departure, guests, c
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M12 14v3M12 17h3"/></svg>
               </div>
               <h2 id={titleId} ref={directHeadingRef} tabIndex={-1}>Coming soon</h2>
-              <p id={descriptionId}>Direct online booking is on its way. In the meantime, call our team to reserve this property.</p>
+              <p id={descriptionId}>Direct online booking is on its way. In the meantime, call or email our team to reserve this property.</p>
               <a className={styles.callAction} href={contact.phoneHref}>Call {contact.phoneDisplay}</a>
+              <a className={styles.emailReserveAction} href={emailHref}>Email reservation request</a>
               <button className={styles.textButton} type="button" onClick={goBack}>← Back to reservation options</button>
             </div>
           )}
