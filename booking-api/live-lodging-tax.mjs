@@ -1,31 +1,14 @@
 // DefStar's proposed direct-booking lodging-tax policy, awaiting verification
 // of fee exclusions with the tax authority. No zero-tax fallback or public
 // payment activation. Two separate Stripe rates preserve the tax split.
-import {nightsBetween} from '../data/stay-dates.mjs';
-const propertySlugs=new Set(['nickel-plate-beach-house','nickel-plate-beach-cottage']);
-const specs=[
-  {key:'STRIPE_LIVE_ERIE_LODGING_TAX_RATE_ID',name:'Erie County Lodging Tax',percentage:4},
-  {key:'STRIPE_LIVE_HURON_LODGING_TAX_RATE_ID',name:'Huron Lodging Tax',percentage:3},
-];
+import {estimateLodgingTax,LODGING_TAX_RATES} from '../data/lodging-tax.mjs';
+const specs=LODGING_TAX_RATES.map((rate,i)=>({...rate,key:[
+  'STRIPE_LIVE_ERIE_LODGING_TAX_RATE_ID','STRIPE_LIVE_HURON_LODGING_TAX_RATE_ID'
+][i]}));
 const idPattern=/^txr_[A-Za-z0-9]+$/;
-const cents=n=>Number.isSafeInteger(n)&&n>=0;
-
 function buildTaxQuote(ids){
-  return ({slug,start,end,price})=>{
-    const nights=nightsBetween(start,end);
-    // The ordinary short-stay tax policy does not establish the correct
-    // treatment for stays lasting 30 days or longer; manual review required.
-    if(!propertySlugs.has(slug)||!nights||nights>=30)throw Error('Lodging tax requires manual review');
-    const {lodgingSubtotal,discount,cleaningFeeCents,petFeeCents,totalBeforeTaxes}=price||{};
-    if(![lodgingSubtotal,discount,cleaningFeeCents,petFeeCents,totalBeforeTaxes].every(cents)||
-        discount>lodgingSubtotal||lodgingSubtotal-discount+cleaningFeeCents+petFeeCents!==totalBeforeTaxes)
-      throw Error('Invalid lodging tax base');
-    const taxable=lodgingSubtotal-discount;
-    // One lodging line in Checkout, with each jurisdiction rounded to cents
-    // independently. Cleaning, pets and the separate authorization excluded.
-    if(!Number.isSafeInteger(taxable*4+50))throw Error('Taxable amount out of range');
-    const taxCents=specs.reduce((sum,spec)=>sum+Math.floor((taxable*spec.percentage+50)/100),0);
-    if(!Number.isSafeInteger(totalBeforeTaxes+taxCents))throw Error('Tax-inclusive total out of range');
+  return input=>{
+    const {taxCents}=estimateLodgingTax(input);
     return {taxCents,rates:{lodging:[...ids],cleaning:[],pet:[]}};
   };
 }

@@ -4,14 +4,16 @@ import { useEffect, useRef, useState } from 'react';
 import { validateGuestDetails } from '../../data/reservation-review.mjs';
 import styles from './stays.module.css';
 import RentalAgreement from './rental-agreement';
+import PaymentReview from './payment-review';
 import {testCheckoutEnabled} from './stripe-test-checkout';
 
 const dateTitle=date=>new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'}).format(new Date(date+'T00:00:00Z'));
 const money=cents=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(cents/100);
 
-export default function DirectReservationDetails({stay,trip,details,onDetailsChange,titleId,descriptionId,onBack,onEmail}) {
+export default function DirectReservationDetails({stay,trip,details,onDetailsChange,titleId,descriptionId,onBack}) {
   const [review,setReview]=useState(false);
   const [agreement,setAgreement]=useState(false);
+  const [payment,setPayment]=useState(null);
   const [error,setError]=useState('');
   const headingRef=useRef(null);
   useEffect(()=>{if(!agreement)headingRef.current?.focus();},[review,agreement]);
@@ -25,16 +27,17 @@ export default function DirectReservationDetails({stay,trip,details,onDetailsCha
       onDetailsChange(normalized);setError('');setReview(true);
     }catch(err){setError(err.message);}
   }
-  if(agreement)return <RentalAgreement stay={stay} trip={trip} guestDetails={details} titleId={titleId} descriptionId={descriptionId} onBack={()=>setAgreement(false)} onAccept={agreementAcknowledgment=>onEmail({...trip,pets:trip.bringingPets?'yes':'no',guestDetails:details,agreementAcknowledgment})}/>;
+  if(payment)return <PaymentReview stay={stay} trip={trip} guestDetails={details} acknowledgment={payment} titleId={titleId} descriptionId={descriptionId} onBack={()=>setPayment(null)}/>;
+  if(agreement)return <RentalAgreement stay={stay} trip={trip} guestDetails={details} titleId={titleId} descriptionId={descriptionId} onBack={()=>setAgreement(false)} onAccept={setPayment}/>;
   return <div className={styles.directDetailsScreen}>
     <nav className={styles.bookingSteps} aria-label="Reservation progress">
       <button type="button" className={styles.textButton} onClick={onBack}>Dates</button><span aria-hidden="true">›</span>
       {review?<button type="button" className={styles.textButton} onClick={()=>setReview(false)}>Guest details</button>:<strong aria-current="step">Guest details</strong>}
       <span aria-hidden="true">›</span>
-      {review?<strong aria-current="step">Review</strong>:<span>Review</span>}<span aria-hidden="true">›</span><span>Rental agreement</span>
+      {review?<strong aria-current="step">Review</strong>:<span>Review</span>}<span aria-hidden="true">›</span><span>Rental agreement</span><span aria-hidden="true">›</span><span>Payment</span>
     </nav>
     <h2 ref={headingRef} tabIndex={-1} id={titleId}>{review?'Review your stay':'Guest details'}</h2>
-    <p id={descriptionId} className={styles.dialogIntro}>{review?'Check your dates, contact details and estimated price before requesting your reservation.':'Enter the contact details for the person responsible for the reservation.'}</p>
+    <p id={descriptionId} className={styles.dialogIntro}>{review?'Check your dates, contact details and estimated price before accepting the rental agreement.':'Enter the contact details for the person responsible for the reservation.'}</p>
     <div className={styles.reviewStay}>
       <img src={stay.photos[0]} alt={stay.photoAlts[0]}/>
       <div><strong>{stay.name}</strong><span>{stay.location}</span><span>{dateTitle(trip.arrival)} – {dateTitle(trip.departure)}</span><span>{nights} {nights===1?'night':'nights'} · {trip.guests} {trip.guests===1?'guest':'guests'} · {trip.bringingPets?'With pets':'No pets'}</span></div>
@@ -68,13 +71,13 @@ export default function DirectReservationDetails({stay,trip,details,onDetailsCha
           <div className={styles.priceTotal}><span>Estimated total before taxes</span><strong>{money(pricing.totalBeforeTaxes)}</strong></div>
         </div>
         <details className={styles.nightlyDetails}><summary>View nightly rates</summary><div>{pricing.lineItems.map(item=><div key={item.date}><span>{dateTitle(item.date)}</span><strong>{money(item.cents)}</strong></div>)}</div></details>
-        <p className={styles.finePrint}>Applicable lodging taxes are not yet calculated. Availability and price are not locked.</p>
+        <p className={styles.finePrint}>{testCheckoutEnabled?'The sandbox excludes taxes.':'Lodging-tax estimates appear on the payment review.'} Availability and price are not locked.</p>
       </section>
       <section className={styles.reviewDeposit}>
         <h3>Security deposit</h3>
         {pricing.securityAuthorizationCents>0?<><strong>{money(pricing.securityAuthorizationCents)} separate card authorization</strong><p>For future direct bookings, this is a temporary hold, not part of the rental payment. Our planned release is 48 hours after checkout, subject to card authorization limits and any damage review. No hold is placed here.</p></>:<><strong>Waived</strong><p>No security authorization is required for this reservation. No hold is placed here.</p></>}
       </section>
-      <div className={styles.reviewNotice}><strong>{testCheckoutEnabled?'Stripe payment preview (test only)':'Online payment is coming soon.'}</strong><p>{testCheckoutEnabled?'Review the agreement to continue to Stripe test payment. No actual booking or charge will occur.':'No payment, booking or email has been sent. Review the rental agreement and house rules, then prepare a copyable email with your details.'}</p></div>
+      <div className={styles.reviewNotice}><strong>{testCheckoutEnabled?'Stripe payment preview (test only)':'Next: Rental agreement and payment review'}</strong><p>{testCheckoutEnabled?'Review the agreement and then continue to the payment screen. No actual booking or charge will occur.':'After accepting the rental agreement, you can review your full payment details. Online payments are not active yet.'}</p></div>
       <button type="button" className={styles.primary} onClick={()=>setAgreement(true)}>Review rental agreement <span aria-hidden="true">→</span></button>
     </>}
     <button type="button" className={styles.textButton} onClick={review?()=>setReview(false):onBack}>{review?'← Back to guest details':'← Back to dates'}</button>

@@ -6,7 +6,6 @@ import { nextDay } from '../../data/stay-dates.mjs';
 import { reviewQuote } from '../../data/reservation-review.mjs';
 import { stayPrice } from '../../data/booking-price.mjs';
 import styles from './stays.module.css';
-import { contact } from '../contact-details';
 
 const API=process.env.NEXT_PUBLIC_BOOKING_API_URL || 'https://defstar-booking-api.onrender.com';
 const monthTitle=date=>new Intl.DateTimeFormat('en-US',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(date+'T00:00:00Z'));
@@ -16,7 +15,7 @@ function moveMonth(month,by){const d=new Date(month+'T00:00:00Z');d.setUTCMonth(
 const firstOfMonth=date=>date.slice(0,7)+'-01';
 function fallback(){const today=propertyToday();return {today,limit:sixMonthLimit(today),days:[],availability:'unverified',syncedAt:null};}
 
-export default function DirectBookingCalendar({stay,arrival,departure,guests,titleId,descriptionId,headingRef,onBack,onEmail,onContinue,initialTrip}) {
+export default function DirectBookingCalendar({stay,arrival,departure,guests,titleId,descriptionId,headingRef,onBack,onContinue,initialTrip}) {
  const [data,setData]=useState(fallback);
  const [month,setMonth]=useState(()=>firstOfMonth(initialTrip?.arrival||arrival||propertyToday()));
  const [start,setStart]=useState(initialTrip?.arrival||arrival||'');const [end,setEnd]=useState(initialTrip?.departure||departure||'');
@@ -92,7 +91,7 @@ export default function DirectBookingCalendar({stay,arrival,departure,guests,tit
  }
  return <div className={styles.directCalendarScreen}>
    <h2 id={titleId} ref={headingRef} tabIndex={-1}>Book directly</h2>
-   <p id={descriptionId} className={styles.dialogIntro}>Choose your check-in and check-out dates, then review your stay. Online payment is coming soon.</p>
+   <p id={descriptionId} className={styles.dialogIntro}>Choose your check-in and check-out dates, then review your stay and payment details.</p>
    <div className={styles.calendarStatus} role="status">
      {loading?'Checking availability…':data.availability==='synced'?'Availability synced with Airbnb. Confirm your stay with DefStar.':'Availability could not be verified. Contact us before making plans.'}
      {!loading&&data.availability!=='synced'&&<button type="button" className={styles.textButton} onClick={()=>setRetry(i=>i+1)}>Try again</button>}
@@ -114,7 +113,7 @@ export default function DirectBookingCalendar({stay,arrival,departure,guests,tit
        })}
      </div>
      <div className={styles.calendarLegend}><span><i className={styles.legendOpen}/> Open night</span><span><i className={styles.legendBlocked}/> Unavailable</span><span><i className={styles.legendUnknown}/> Not verified</span></div>
-     <div className={styles.calendarBottom}><span>{start&&!end?'Now select check-out.':'Select dates to request a stay.'}</span><button type="button" className={styles.textButton} onClick={()=>{setStart('');setEnd('');resetQuote();}}>Clear dates</button></div>
+     <div className={styles.calendarBottom}><span>{start&&!end?'Now select check-out.':'Select dates for your stay.'}</span><button type="button" className={styles.textButton} onClick={()=>{setStart('');setEnd('');resetQuote();}}>Clear dates</button></div>
    </div>
    <div className={styles.calendarSummary}>
      <label className={styles.petChoice}><input type="checkbox" checked={bringingPets} onChange={e=>{setBringingPets(e.target.checked);resetQuote();}}/><span><strong>Bringing pets?</strong><small>{Number.isSafeInteger(data.petFeeCents)?`${money(data.petFeeCents)} per stay, not per pet`:'Pet fee applies per stay'}</small></span></label>
@@ -126,13 +125,12 @@ export default function DirectBookingCalendar({stay,arrival,departure,guests,tit
        {pricing.discount>0&&<div><span>Discount</span><strong className={styles.priceSavings}>−{money(pricing.discount)}</strong></div>}
        <div className={styles.priceTotal}><span>Total before taxes</span><strong>{hasPrice?money(pricing.totalBeforeTaxes):'—'}</strong></div>
      </div>
-     <p className={styles.finePrint}>Includes cleaning and any selected pet fee. Applicable lodging taxes are not yet calculated.</p>
+     <p className={styles.finePrint}>Includes cleaning and any selected pet fee. Estimated lodging taxes are shown at payment review.</p>
      <div className={styles.promoForm}><label>Discount code (optional)<input value={code} maxLength={64} onChange={e=>{setCode(e.target.value);resetQuote();}} placeholder="Enter code" autoComplete="off" /></label><button className={styles.copySecondary} disabled={applying||checking||!code.trim()||!selected.length||hasBlocked} type="button" onClick={()=>checkQuote(false)}>{applying?'Checking…':'Apply'}</button></div>
      {currentQuote&&currentQuote.promotionStatus!=='none'&&<p role="status" className={styles.finePrint}>{currentQuote.promotionStatus==='applied'?`Discount applied: ${money(currentQuote.discount)}`:currentQuote.promotionStatus==='pricing_pending'?'Rates are not available to calculate this discount yet.':'This code is not available for the selected stay.'}</p>}
      {message&&<p role="alert" className={styles.error}>{message}</p>}
      <button type="button" className={styles.primary} disabled={loading||checking||applying||!selected.length||hasUnknown||!hasPrice} onClick={()=>checkQuote(true)}>{checking?'Checking availability and price…':'Continue to guest details'} <span aria-hidden="true">→</span></button>
-     <button type="button" className={styles.emailReserveAction} disabled={!selected.length||hasBlocked||checking} onClick={()=>onEmail({arrival:start,departure:end,guests:party,pets:bringingPets?'yes':'no',estimate:hasPrice?{lodgingSubtotal:pricing.lodgingSubtotal,cleaningFeeCents:pricing.cleaningFeeCents,petFeeCents:pricing.petFeeCents,discount:pricing.discount,totalBeforeTaxes:pricing.totalBeforeTaxes}:null})}>Email reservation request instead</button>
-     <p className={styles.finePrint}>No booking or payment is made here. Call <a href={contact.phoneHref}>{contact.phoneDisplay}</a> or email us to confirm your reservation.</p>
+     <p className={styles.finePrint}>Choosing dates does not create a booking or charge.</p>
    </div>
    <button type="button" className={styles.textButton} onClick={onBack}>← Back to reservation options</button>
  </div>;

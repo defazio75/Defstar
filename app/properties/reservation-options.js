@@ -16,7 +16,6 @@ export default function ReservationOptions({ stay, arrival, departure, guests, c
   const directButtonRef = useRef(null);
   const emailButtonRef = useRef(null);
   const [stage, setStage] = useState("options");
-  const [calendarTrip, setCalendarTrip] = useState(null);
   const [directTrip, setDirectTrip] = useState(null);
   const [guestDetails, setGuestDetails] = useState({name:"",email:"",phone:"",petDetails:"",notes:""});
   const titleId = useId();
@@ -27,7 +26,6 @@ export default function ReservationOptions({ stay, arrival, departure, guests, c
 
   function openOptions() {
     setStage("options");
-    setCalendarTrip(null);
     setDirectTrip(null);
     setGuestDetails({name:"",email:"",phone:"",petDetails:"",notes:""});
     if (dialogRef.current && !dialogRef.current.open) dialogRef.current.showModal();
@@ -39,7 +37,7 @@ export default function ReservationOptions({ stay, arrival, departure, guests, c
 
   function handleClose() {
     setStage("options");
-    setCalendarTrip(null);setDirectTrip(null);setGuestDetails({name:"",email:"",phone:"",petDetails:"",notes:""});
+    setDirectTrip(null);setGuestDetails({name:"",email:"",phone:"",petDetails:"",notes:""});
     triggerRef.current?.focus();
   }
 
@@ -104,18 +102,18 @@ export default function ReservationOptions({ stay, arrival, departure, guests, c
                 </div>
                 <div className={styles.reservationChoice}>
                   <h3>Online booking</h3>
-                  <p>{testCheckoutEnabled?"Private Stripe sandbox — use synthetic dates and guest information only.":"View the calendar, choose your dates and check availability. Online checkout is coming soon."}</p>
+                  <p>{testCheckoutEnabled?"Private Stripe sandbox — use synthetic dates and guest information only.":"Choose dates, review your stay and continue to the payment review. Online payment is not yet active."}</p>
                   <button ref={directButtonRef} className={styles.directAction} type="button" onClick={() => setStage("direct")}>{testCheckoutEnabled?"Test online booking":"Book Directly"} <span aria-hidden="true">→</span></button>
                 </div>
               </div>
               <p className={styles.reservationNote}>{testCheckoutEnabled?"Test calendar and payments do not affect real inventory.":"Rates and availability are confirmed by DefStar. No reservation is made or payment collected here."}</p>
             </>
           ) : stage === "email" ? (
-            <ReservationEmailForm stay={stay} arrival={calendarTrip?.arrival || arrival} departure={calendarTrip?.departure || departure} guests={calendarTrip?.guests || guests} calendarTrip={calendarTrip} titleId={titleId} descriptionId={descriptionId} onBack={goBack} />
+            <ReservationEmailForm stay={stay} arrival={arrival} departure={departure} guests={guests} titleId={titleId} descriptionId={descriptionId} onBack={goBack} />
           ) : stage === "details" ? (
-            <DirectReservationDetails stay={stay} trip={directTrip} details={guestDetails} onDetailsChange={setGuestDetails} titleId={titleId} descriptionId={descriptionId} onBack={()=>setStage("direct")} onEmail={trip=>{setCalendarTrip(trip);setStage("email");}} />
+            <DirectReservationDetails stay={stay} trip={directTrip} details={guestDetails} onDetailsChange={setGuestDetails} titleId={titleId} descriptionId={descriptionId} onBack={()=>setStage("direct")} />
           ) : (
-            <DirectBookingCalendar stay={stay} arrival={arrival} departure={departure} guests={guests} titleId={titleId} descriptionId={descriptionId} headingRef={directHeadingRef} onBack={goBack} initialTrip={directTrip} onContinue={trip=>{setDirectTrip(trip);setStage("details");}} onEmail={trip => {setCalendarTrip(trip);setStage("email");}} />
+            <DirectBookingCalendar stay={stay} arrival={arrival} departure={departure} guests={guests} titleId={titleId} descriptionId={descriptionId} headingRef={directHeadingRef} onBack={goBack} initialTrip={directTrip} onContinue={trip=>{setDirectTrip(trip);setStage("details");}} />
           )}
         </div>
       </dialog>

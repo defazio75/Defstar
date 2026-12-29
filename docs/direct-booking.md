@@ -423,3 +423,25 @@ quote function, but it is deliberately not connected to payment creation until
 the card configuration, guest verification, quote/consent UI and other release
 gates are satisfied. Verify rounding and the final Stripe tax total in the
 sandbox; no real charge or hold is created by this preflight.
+
+### Direct booking payment-review screen
+
+The online route now advances from the guest-details and stay review screens to
+agreement acceptance and **Review & pay**. The email reservation form remains a
+separate manual reservation option at the initial choice, not the result of
+accepting terms in the online flow. The payment screen itemizes nightly lodging,
+fees, any applied discount, the two proposed local lodging tax estimates, and
+the total excluding the separate $250 authorization. The frontend uses the
+same pure integer-cent calculation as the backend preflight. The estimate is
+explicitly provisional until tax rates and fee exclusions are verified. Longer
+stays show a manual-review requirement instead of a zero tax estimate.
+
+The screen displays the planned, versioned card authorization consent for
+non-waived bookings; it is local preview UI only, not a recorded consent or
+saved payment method. In the separately authorized sandbox, the existing
+test-only Stripe Checkout component follows agreement acceptance on this
+screen. In production the "Continue to secure payment" action is visibly
+disabled with an availability notice, and no card fields, guest-data POST,
+live Stripe request, booking write or email is triggered. Live checkout
+activation, pricing verification and server-persisted consent remain separate
+release gates. Going back to terms requires a fresh acknowledgement.

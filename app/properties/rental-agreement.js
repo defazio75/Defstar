@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from 'react';
 import { ACCEPTANCE_LABEL, createAgreementAcknowledgment, rentalAgreement } from '../../data/rental-agreement.mjs';
 import { contact } from '../contact-details';
 import styles from './stays.module.css';
-import StripeTestCheckout,{testCheckoutEnabled} from './stripe-test-checkout';
 
 export default function RentalAgreement({stay,trip,guestDetails,titleId,descriptionId,onBack,onAccept}) {
   const terms=rentalAgreement(stay);
@@ -29,13 +28,13 @@ export default function RentalAgreement({stay,trip,guestDetails,titleId,descript
     setError('');
     try{
       const agreementAcknowledgment=createAgreementAcknowledgment({stay,trip,guestDetails,accepted});
-      if(!testCheckoutEnabled)onAccept(agreementAcknowledgment);
+      onAccept(agreementAcknowledgment);
     }catch(err){setError(err.message);}
   }
   return <div className={styles.agreementScreen}>
-    <nav className={styles.bookingSteps} aria-label="Reservation progress"><button type="button" className={styles.textButton} onClick={onBack}>Review</button><span aria-hidden="true">›</span><strong aria-current="step">Rental agreement</strong></nav>
+    <nav className={styles.bookingSteps} aria-label="Reservation progress"><button type="button" className={styles.textButton} onClick={onBack}>Review</button><span aria-hidden="true">›</span><strong aria-current="step">Rental agreement</strong><span aria-hidden="true">›</span><span>Payment</span></nav>
     <h2 ref={headingRef} tabIndex={-1} id={titleId}>Rental agreement &amp; house rules</h2>
-    <p id={descriptionId} className={styles.dialogIntro}>Please review the terms for {stay.name} before preparing your reservation request.</p>
+    <p id={descriptionId} className={styles.dialogIntro}>Please review the terms for {stay.name} before continuing to payment.</p>
     <div className={styles.agreementTimes}>
       <div><span>Check-in</span><strong>{terms.arrival}</strong></div>
       <div><span>Checkout</span><strong>{terms.departure}</strong></div>
@@ -55,9 +54,8 @@ export default function RentalAgreement({stay,trip,guestDetails,titleId,descript
         <span>{ACCEPTANCE_LABEL}</span>
       </label>
       {error&&<p role="alert" className={styles.error}>{error}</p>}
-      {testCheckoutEnabled?<StripeTestCheckout stay={stay} trip={trip} guestDetails={guestDetails} accepted={accepted} version={terms.version}/>:<>
-      <button type="submit" className={styles.primary} disabled={!accepted}>Agree &amp; prepare reservation request <span aria-hidden="true">→</span></button>
-      <p className={styles.finePrint}>The acknowledgement will appear in your copyable email. Nothing is sent, charged or confirmed by accepting here.</p></>}
+      <button type="submit" className={styles.primary} disabled={!accepted}>Agree &amp; continue to payment <span aria-hidden="true">→</span></button>
+      <p className={styles.finePrint}>Accepting the agreement does not charge your card or confirm the reservation.</p>
     </form>
     <button type="button" className={styles.textButton} onClick={onBack}>← Back to reservation review</button>
   </div>;
