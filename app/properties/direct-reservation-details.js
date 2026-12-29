@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { validateGuestDetails } from '../../data/reservation-review.mjs';
 import styles from './stays.module.css';
 import RentalAgreement from './rental-agreement';
+import {testCheckoutEnabled} from './stripe-test-checkout';
 
 const dateTitle=date=>new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'}).format(new Date(date+'T00:00:00Z'));
 const money=cents=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(cents/100);
@@ -73,7 +74,7 @@ export default function DirectReservationDetails({stay,trip,details,onDetailsCha
         <h3>Security deposit</h3>
         {pricing.securityAuthorizationCents>0?<><strong>{money(pricing.securityAuthorizationCents)} separate card authorization</strong><p>For future direct bookings, this is a temporary hold, not part of the rental payment. Our planned release is 48 hours after checkout, subject to card authorization limits and any damage review. No hold is placed here.</p></>:<><strong>Waived</strong><p>No security authorization is required for this reservation. No hold is placed here.</p></>}
       </section>
-      <div className={styles.reviewNotice}><strong>Online payment is coming soon.</strong><p>No payment, booking or email has been sent. Review the rental agreement and house rules, then prepare a copyable email with your details.</p></div>
+      <div className={styles.reviewNotice}><strong>{testCheckoutEnabled?'Stripe payment preview (test only)':'Online payment is coming soon.'}</strong><p>{testCheckoutEnabled?'Review the agreement to continue to Stripe test payment. No actual booking or charge will occur.':'No payment, booking or email has been sent. Review the rental agreement and house rules, then prepare a copyable email with your details.'}</p></div>
       <button type="button" className={styles.primary} onClick={()=>setAgreement(true)}>Review rental agreement <span aria-hidden="true">→</span></button>
     </>}
     <button type="button" className={styles.textButton} onClick={review?()=>setReview(false):onBack}>{review?'← Back to guest details':'← Back to dates'}</button>

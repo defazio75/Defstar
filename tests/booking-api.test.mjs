@@ -36,3 +36,36 @@ test('server quote applies cleaning once, optional pet fee once, discount to lod
   assert.ok(buildQuote({...args,property,slug,bringingPets:'yes'}).error);
  }
 });
+
+test('fresh checkout sync bypasses a valid public calendar cache and fails closed',async()=>{
+ let calls=0,now=100000,fail=false;
+ const load=createCalendarLoader({env:{FEED:'https://www.airbnb.com/calendar/ical/t/example.ics'},now:()=>now,fetcher:async()=>{calls++;if(fail)throw Error('fixture failure');return new Response(ics);}});
+ assert.ok(await load(prop));assert.ok(await load(prop));assert.equal(calls,1);
+ now+=100;assert.ok(await load(prop,{fresh:true}));assert.equal(calls,2);
+ now+=100;fail=true;assert.equal(await load(prop,{fresh:true}),null);assert.equal(calls,3);assert.equal(await load(prop),null);
+});
+
+test('read-only HTTP calendar and quotes include local blocks, but never expose reservation details or write routes',async()=>{
+ let dbUnavailable=false;
+ const server=createServer({todayFn:()=> '2027-01-01',
+   load:async()=>({ranges:parseBlockedRanges(ics),time:Date.now()}),
+   readLocal:async(slug,start,end)=>{
+    assert.equal(slug,'nickel-plate-beach-house');assert.equal(start,'2027-01-01');assert.equal(end,'2027-07-01');
+    if(dbUnavailable)throw Error('fixture database unavailable');
+    return [{start:'2027-01-10',end:'2027-01-12'}];
+   }});
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ try{
+  const base='http://127.0.0.1:'+server.address().port+'/v1/properties/nickel-plate-beach-house/';
+  const cal=await (await fetch(base+'calendar')).json();
+  assert.equal(cal.availability,'synced');assert.equal(cal.days.find(d=>d.date==='2027-01-03').blocked,true);
+  assert.equal(cal.days.find(d=>d.date==='2027-01-10').blocked,true);assert.equal(cal.days.find(d=>d.date==='2027-01-12').blocked,false);
+  const req=body=>fetch(base+'quote',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const q=await req({start:'2027-01-10',end:'2027-01-11',guests:2});assert.equal(q.status,400);
+  const ok=await (await req({start:'2027-01-12',end:'2027-01-13',guests:2})).json();assert.equal(ok.availability,'calendar_open');assert.equal(ok.canBook,false);
+  for(const path of ['hold','checkout','book'])assert.equal((await fetch(base+path,{method:'POST'})).status,404);
+  dbUnavailable=true;
+  const failed=await (await fetch(base+'calendar')).json();assert.equal(failed.availability,'unverified');assert.ok(failed.days.every(d=>d.blocked===null));
+  const unknown=await (await req({start:'2027-01-12',end:'2027-01-13',guests:2})).json();assert.equal(unknown.availability,'unverified');assert.equal(unknown.canBook,false);
+ }finally{server.close();}
+});

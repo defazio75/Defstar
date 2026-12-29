@@ -7,6 +7,7 @@ import ReservationEmailForm from "./reservation-email-form";
 import DirectReservationDetails from "./direct-reservation-details";
 import DirectBookingCalendar from "./direct-booking-calendar";
 import styles from "./stays.module.css";
+import {testCheckoutEnabled} from "./stripe-test-checkout";
 
 export default function ReservationOptions({ stay, arrival, departure, guests, className }) {
   const dialogRef = useRef(null);
@@ -103,11 +104,11 @@ export default function ReservationOptions({ stay, arrival, departure, guests, c
                 </div>
                 <div className={styles.reservationChoice}>
                   <h3>Online booking</h3>
-                  <p>View the calendar, choose your dates and check availability. Online checkout is coming soon.</p>
-                  <button ref={directButtonRef} className={styles.directAction} type="button" onClick={() => setStage("direct")}>Book Directly <span aria-hidden="true">→</span></button>
+                  <p>{testCheckoutEnabled?"Private Stripe sandbox — use synthetic dates and guest information only.":"View the calendar, choose your dates and check availability. Online checkout is coming soon."}</p>
+                  <button ref={directButtonRef} className={styles.directAction} type="button" onClick={() => setStage("direct")}>{testCheckoutEnabled?"Test online booking":"Book Directly"} <span aria-hidden="true">→</span></button>
                 </div>
               </div>
-              <p className={styles.reservationNote}>Rates and availability are confirmed by DefStar. No reservation is made or payment collected here.</p>
+              <p className={styles.reservationNote}>{testCheckoutEnabled?"Test calendar and payments do not affect real inventory.":"Rates and availability are confirmed by DefStar. No reservation is made or payment collected here."}</p>
             </>
           ) : stage === "email" ? (
             <ReservationEmailForm stay={stay} arrival={calendarTrip?.arrival || arrival} departure={calendarTrip?.departure || departure} guests={calendarTrip?.guests || guests} calendarTrip={calendarTrip} titleId={titleId} descriptionId={descriptionId} onBack={goBack} />

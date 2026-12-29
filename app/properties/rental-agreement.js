@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ACCEPTANCE_LABEL, createAgreementAcknowledgment, rentalAgreement } from '../../data/rental-agreement.mjs';
 import { contact } from '../contact-details';
 import styles from './stays.module.css';
+import StripeTestCheckout,{testCheckoutEnabled} from './stripe-test-checkout';
 
 export default function RentalAgreement({stay,trip,guestDetails,titleId,descriptionId,onBack,onAccept}) {
   const terms=rentalAgreement(stay);
@@ -28,7 +29,7 @@ export default function RentalAgreement({stay,trip,guestDetails,titleId,descript
     setError('');
     try{
       const agreementAcknowledgment=createAgreementAcknowledgment({stay,trip,guestDetails,accepted});
-      onAccept(agreementAcknowledgment);
+      if(!testCheckoutEnabled)onAccept(agreementAcknowledgment);
     }catch(err){setError(err.message);}
   }
   return <div className={styles.agreementScreen}>
@@ -54,8 +55,9 @@ export default function RentalAgreement({stay,trip,guestDetails,titleId,descript
         <span>{ACCEPTANCE_LABEL}</span>
       </label>
       {error&&<p role="alert" className={styles.error}>{error}</p>}
+      {testCheckoutEnabled?<StripeTestCheckout stay={stay} trip={trip} guestDetails={guestDetails} accepted={accepted} version={terms.version}/>:<>
       <button type="submit" className={styles.primary} disabled={!accepted}>Agree &amp; prepare reservation request <span aria-hidden="true">→</span></button>
-      <p className={styles.finePrint}>The acknowledgement will appear in your copyable email. Nothing is sent, charged or confirmed by accepting here.</p>
+      <p className={styles.finePrint}>The acknowledgement will appear in your copyable email. Nothing is sent, charged or confirmed by accepting here.</p></>}
     </form>
     <button type="button" className={styles.textButton} onClick={onBack}>← Back to reservation review</button>
   </div>;

@@ -155,3 +155,127 @@ confirmation. Implement and test actual cancellation/refund calculation during
 payment integration. Verify certificate-specific legal occupancy, permits,
 required taxes, and have the final legal agreement reviewed before live checkout.
 OWNERSTAY and SMS owner approval remain deferred and are not part of this release.
+
+## Master roadmap Phase 3 — pending reservations and local inventory
+
+Migration `002_checkout_holds.sql` adds immutable versioned rental agreement
+snapshots (including server-recorded acceptance time) and retry-safe checkout
+attempt records. Existing reservation tables and migration 001 are unchanged.
+
+The internal checkout engine in `booking-api/db/checkout.mjs`:
+
+- Validates guest details, property capacity, the current version of the rental
+  agreement, the rolling six-month horizon, and a high-entropy attempt key.
+- Bypasses the ordinary Airbnb cache; fails closed on a missing/stale feed,
+  invalid promo, outdated agreement, competing reservation or changed price.
+- Recalculates integer-cent nightly prices, approved fees and authorized discounts
+  server-side, requiring the full reviewed quote to match. Taxes remain unset.
+- Locks a property row in a single database transaction, expires stale holds,
+  merges local and fresh upstream blocks, and creates the pending reservation,
+  unique DS reference, guest record, nightly rate snapshot, agreement snapshot
+  and audit record atomically. The unique property/night keys independently
+  prevent overlapping occupied dates. Checkout dates are excluded.
+- Sets a non-renewing 15-minute hold. Retries with the same request key return
+  the original pending reference, not another reservation or an extension.
+  Changed input requires a new attempt. Expired holds stop appearing in read-only
+  availability immediately and are transitioned to expired before a new hold
+  acquires that property's inventory. No confirmed record is produced.
+- Uses keyed digests for retry keys, payload comparisons and validated promotion
+  identities. Before enabling this engine, provision a dedicated, stable
+  server-only `CHECKOUT_DIGEST_SECRET` (at least 32 characters). Never store it
+  in source or ask guests to supply it. No Stripe credentials are needed here.
+
+The public calendar and quote API now merges the current Airbnb feed with
+active local holds, confirmed local/external reservation nights, and locally
+stored non-Airbnb blocks. The database's private connection pool and migrations
+initialize on startup. If either source cannot be verified, availability is
+unknown; no guest or reservation details appear in public responses. The
+upstream iCal feed may still lag Airbnb's true inventory. The read API has no
+write/hold/check-out endpoint, and existing manual inquiry UI stays unchanged.
+
+Before opening the public checkout: add verified guest/session identity, abuse
+controls and a secure server-side attempt workflow. Stripe test-mode Checkout
+session creation, webhook signature verification, atomic confirmation after
+verified full payment, taxes, refunds, payment/hold-expiry races, late payments,
+card holds and releases, confirmation emails and reconciliation are Phase 4+
+dependencies. Do not reuse the phase-3 expiry operation for payment-bearing
+holds without payment-session cancellation and reconciliation safeguards.
+Keep public booking disabled until those tests pass. PGlite tests validate
+the SQL and serialized hold contention; test concurrent separate PostgreSQL
+connections against a non-production database in the Stripe phase.
+
+## Stripe payment portal — isolated test preview
+
+Use an isolated test checkout first, not the production booking API or production
+reservation database. The production site keeps its existing email/phone flow
+and read-only calendar. The new preview is intentionally incapable of accepting
+live-mode Stripe keys or confirming real stays.
+
+### Payment flow
+1. Select test dates and review the server quote, guest details and current rental
+   agreement. The preview uses synthetic open calendar dates, not Airbnb feeds.
+2. Enter the private test access code and synthetic guest information (email
+   ending in `@example.invalid`). A server transaction verifies the reviewed
+   prices and terms, locks the nights and creates a Stripe-managed hold.
+3. Go to Stripe-hosted Checkout and submit a Stripe test card. The payment is
+   the full pre-tax rental amount after discounts, with cleaning and pet fees
+   included. No $250 security authorization is placed or collected here.
+4. Return to the test result page and re-enter the access code to check server
+   status. The result page does not confirm anything based on the redirect.
+   Signed Stripe events and server-side retrieval verify the payment amount,
+   currency, provider mode, reference and payment status before marking the
+   sandbox reservation paid and confirmed in a single transaction.
+5. An unpaid checkout can be cancelled. Inventory is released only if Stripe
+   confirms the session expired unpaid. The 45-minute local deadline matches
+   the Stripe session expiration (Stripe allows 30 minutes to 24 hours;
+   creation is only attempted with at least 31 minutes remaining). The
+   original 15-minute non-payment hold policy is unchanged. Even after the
+   deadline, a Stripe-managed hold remains blocked if payment is unresolved.
+   Known open/review sessions are reconciled once per minute.
+
+Duplicate starts use one reservation and one Stripe idempotency key, and
+duplicate events cannot insert a second successful payment or release a paid
+stay. A lost create response may be recovered using the same attempt while the
+creation window permits; unresolved creation after that window remains blocked
+for operator review, not silently released. Do not purge these test rows without
+checking the associated Stripe dashboard session. This is an intentional
+fail-closed preview limitation, not a production operations solution.
+
+### Configure a private test environment
+- Create a Stripe sandbox/test API key and a test webhook endpoint at
+  `https://<test-api-host>/v1/stripe-test/webhook`. Subscribe to
+  `checkout.session.completed`, `checkout.session.expired`,
+  `checkout.session.async_payment_succeeded`, and
+  `checkout.session.async_payment_failed`. The webhook must point at the
+  separately deployed preview API, not the production booking service.
+- Provision a separate PostgreSQL database named `defstar_stripe_test`
+  (or `defstar_stripe_test_<suffix>`). Do not reuse the production database or
+  copy real guest data. The preview refuses to start if `DATABASE_URL` is set.
+- The preview API build command is
+  `npm ci --prefix booking-api/db --omit=dev` and start command is
+  `node booking-api/stripe-preview-server.mjs`. Set these server-only environment variables:
+  - `STRIPE_TEST_DATABASE_URL`: private test database URL.
+  - `STRIPE_TEST_SECRET_KEY`: `sk_test_...` or appropriate `rk_test_...`.
+  - `STRIPE_TEST_WEBHOOK_SECRET`: test endpoint signing secret.
+  - `STRIPE_TEST_ACCESS_TOKEN`: random secret of at least 32 characters, shared only with authorized testers.
+  - `CHECKOUT_DIGEST_SECRET`: independently generated stable secret of at least 32 characters.
+  - `STRIPE_TEST_FRONTEND_URL`: distinct HTTPS preview origin (local localhost
+    also supported, no trailing slash). Never use defstarmanagement.com.
+- Build a separate static frontend with `NEXT_PUBLIC_STRIPE_TEST_CHECKOUT=true`
+  and `NEXT_PUBLIC_BOOKING_API_URL` set to that preview API. Do not set the flag
+  on the public site; do not put secrets in NEXT_PUBLIC variables.
+- Test happy path, card decline, cancellation, session expiry, reload,
+  duplicate events, lost responses and competing nights. Stripe sandbox
+  documentation: https://docs.stripe.com/testing .
+- Unit tests simulate Stripe and use local PGlite; a real test payment and
+  concurrency against two actual PostgreSQL connections are still needed.
+
+### Live activation remains blocked
+Confirm final lodging taxes and show the full tax-inclusive amount; integrate
+the approved separate $250 authorization and consent with explicit card
+authorization expiry handling; implement refunds, confirmation email delivery,
+admin review, abuse/guest verification, reconciliation and payment incident
+workflows; verify synchronization with Airbnb (and any other channels) rather
+than relying on stale iCal; verify actual limits, permits and legal agreement.
+No real charges, security authorizations, emails or inventory changes are
+enabled by this preview. A separate reviewed live release is required.

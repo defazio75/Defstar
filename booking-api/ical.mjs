@@ -39,10 +39,10 @@ export function parseBlockedRanges(source) {
 export function isBlocked(ranges,date) { return ranges.some(({start,end})=>date>=start && date<end); }
 export function createCalendarLoader({fetcher=fetch, now=()=>Date.now(), env=process.env, ttl=300000}={}) {
   const cache=new Map(), inflight=new Map(), failures=new Map();
-  async function load(property) {
+  async function load(property,{fresh=false}={}) {
     const key=property.calendarEnv;
     const cached=cache.get(key);
-    if(cached && now()-cached.time<ttl) return cached;
+    if(!fresh && cached && now()-cached.time<ttl) return cached;
     if(failures.has(key) && now()-failures.get(key)<30000) return null;
     if(inflight.has(key)) return inflight.get(key);
     const pending=(async()=>{
