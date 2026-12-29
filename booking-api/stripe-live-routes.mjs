@@ -1,0 +1,40 @@
+// Live webhook, separate from the existing sandbox endpoint.
+// Start/status/cancel are private operator endpoints pending guest identity,
+// rate limiting, tax configuration and release approval.
+import {createHash,timingSafeEqual} from 'node:crypto';
+import {verifyStripeEvent} from './stripe.mjs';
+import {CheckoutError} from './db/checkout.mjs';
+const hash=x=>createHash('sha256').update(x).digest();
+async function body(req,limit){
+  let size=0;const chunks=[];
+  for await(const chunk of req){size+=chunk.length;if(size>limit)throw new CheckoutError('TOO_LARGE','Request too large');chunks.push(chunk);}
+  return Buffer.concat(chunks);
+}
+export function liveRoutes({checkout,security,webhookSecret,operatorToken=null,startsEnabled=false}){
+  if(!webhookSecret?.startsWith('whsec_'))throw Error('Live webhook signing secret required');
+  if(startsEnabled&&(!operatorToken||operatorToken.length<32))throw Error('Private checkout access required');
+  const tokenHash=operatorToken?hash('Bearer '+operatorToken):null;
+  return {async handle(req,url,send){
+    if(req.method!=='POST')return send(405,{error:'Method not allowed'});
+    const action=url.pathname.slice('/v1/stripe-live/'.length);
+    if(action==='webhook'){
+      let event;
+      try{event=verifyStripeEvent(await body(req,256*1024),req.headers['stripe-signature'],webhookSecret,Date.now(),'live');}
+      catch{return send(400,{error:'Invalid Stripe webhook'});}
+      try{await checkout.webhook(event);await security.webhook(event);return send(200,{received:true});}
+      catch{console.error('Live Stripe event requires reconciliation');return send(503,{error:'Retry reconciliation'});}
+    }
+    if(!['start','status','cancel'].includes(action))return send(404,{error:'Not found'});
+    if(!startsEnabled)return send(503,{error:'Online checkout is not enabled'});
+    if(!tokenHash||!timingSafeEqual(tokenHash,hash(req.headers.authorization||'')))return send(401,{error:'Authorization required'});
+    try{
+      let input;try{input=JSON.parse((await body(req,32*1024)).toString('utf8'));}catch{return send(400,{error:'Invalid request'});}
+      if(!input||typeof input!=='object'||Array.isArray(input))return send(400,{error:'Invalid request'});
+      const result=action==='start'?await checkout.start(input):await checkout.status(input.attemptKey,{cancel:action==='cancel'});
+      return send(200,result);
+    }catch(e){
+      if(e instanceof CheckoutError)return send(e.code==='NOT_FOUND'?404:409,{error:e.message,code:e.code});
+      return send(503,{error:'Payment could not be verified. Retry the same attempt.'});
+    }
+  }};
+}

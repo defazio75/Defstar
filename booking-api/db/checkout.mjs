@@ -4,6 +4,8 @@ import { buildQuote } from '../quote.mjs';
 import { propertyToday,insideWindow } from '../../data/booking-dates.mjs';
 import { reviewQuote,validateGuestDetails } from '../../data/reservation-review.mjs';
 import { AGREEMENT_VERSION,ACCEPTANCE_LABEL,rentalAgreement } from '../../data/rental-agreement.mjs';
+import { validateLiveTax } from '../live-tax-contract.mjs';
+import { SECURITY_CONSENT_VERSION,SECURITY_CONSENT_TEXT } from '../security-consent.mjs';
 import { localAvailability,expireHolds } from './inventory.mjs';
 
 export const CHECKOUT_HOLD_MINUTES=15;
@@ -49,16 +51,24 @@ function holdResponse(row,price) {
 // Internal engine only. No public mutation route, email, payment, or confirmation
 // is exposed in phase 3. Future caller must verify guest/session and abuse controls
 // before it can invoke this function; never accept a client-chosen source or price.
-export function createCheckoutEngine({pool,load,env=process.env,stripePreview=false}={}) {
-  const holdMinutes=stripePreview?STRIPE_HOLD_MINUTES:CHECKOUT_HOLD_MINUTES;
+export function createCheckoutEngine({pool,load,env=process.env,stripePreview=false,stripeMode=null,taxQuote=null,paymentConfiguration=null}={}) {
+  const mode=stripeMode||(stripePreview?'test':null);
+  if(mode!==null&&!['test','live'].includes(mode))throw Error('Invalid checkout mode');
+  const live=mode==='live';
+  if(live&&(typeof taxQuote!=='function'||!/^pmc_[A-Za-z0-9]+$/.test(paymentConfiguration||'')))throw Error('Live tax and payment configuration required');
+  const holdMinutes=mode?STRIPE_HOLD_MINUTES:CHECKOUT_HOLD_MINUTES;
   if(!pool||typeof load!=='function')throw Error('Checkout engine requires a database and calendar loader');
   const secret=env.CHECKOUT_DIGEST_SECRET;
   async function createHold(input) {
     if(typeof secret!=='string'||secret.length<32)fail('NOT_CONFIGURED','Checkout is not available yet.');
     const n=normalize(input);
     const {property,slug,start,end,guests,bringingPets,code,details,expected,attemptKey}=n;
+    const expectedTax=live?input.expectedTaxCents:null;
+    const consent=live&&expected.securityAuthorizationCents===25000;
+    if(live&&(!Number.isSafeInteger(expectedTax)||expectedTax<0))fail('PRICE_CHANGED','Review the complete tax-inclusive total.');
+    if(consent&&(input.securityConsent?.accepted!==true||input.securityConsent.version!==SECURITY_CONSENT_VERSION))fail('AGREEMENT_REQUIRED','Please accept the separate security authorization terms.');
     const key=digest(secret,'attempt',attemptKey);
-    const fingerprint=digest(secret,'request',JSON.stringify({slug,start,end,guests,bringingPets,code,details,expected,version:AGREEMENT_VERSION}));
+    const fingerprint=digest(secret,'request',JSON.stringify({slug,start,end,guests,bringingPets,code,details,expected,version:AGREEMENT_VERSION,...(live?{mode,expectedTax,consentVersion:consent?SECURITY_CONSENT_VERSION:null}:{})}));
     // Bypass normal five-minute calendar cache before acquiring a booking lock.
     // A failed sync never becomes an open calendar.
     const calendar=await load(property,{fresh:true});
@@ -80,15 +90,15 @@ export function createCheckoutEngine({pool,load,env=process.env,stripePreview=fa
       const {rows:[retry]}=await client.query(`
         SELECT a.request_digest,r.reference,r.state,r.hold_expires_at,
           r.pre_tax_total_cents,r.security_required_cents,
-          EXISTS (SELECT 1 FROM defstar.stripe_checkouts s WHERE s.reservation_id=r.id) AS stripe_managed,
+          (SELECT s.provider_mode FROM defstar.stripe_checkouts s WHERE s.reservation_id=r.id) AS stripe_mode,
           (r.hold_expires_at>clock_timestamp()) AS unexpired
         FROM defstar.checkout_attempts a JOIN defstar.reservations r ON r.id=a.reservation_id
         WHERE a.attempt_digest=$1
       `,[key]);
       if(retry){
         if(retry.request_digest!==fingerprint)fail('ATTEMPT_CONFLICT','Start a new checkout for changed reservation details.');
-        if(retry.stripe_managed!==stripePreview)fail('ATTEMPT_CONFLICT','Start a new checkout attempt.');
-        if(retry.state!=='held'||(!retry.unexpired&&!stripePreview))fail('HOLD_EXPIRED','This checkout has expired. Please choose dates again.');
+        if(retry.stripe_mode!==mode)fail('ATTEMPT_CONFLICT','Start a new checkout attempt.');
+        if(retry.state!=='held'||(!retry.unexpired&&!mode))fail('HOLD_EXPIRED','This checkout has expired. Please choose dates again.');
         // A retry returns the same pending record, not another hold or extension.
         if(retry.pre_tax_total_cents!==expected.totalBeforeTaxes||retry.security_required_cents!==expected.securityAuthorizationCents)fail('PRICE_CHANGED','Please review the current price.');
         await client.query('COMMIT');return holdResponse(retry,expected);
@@ -102,6 +112,10 @@ export function createCheckoutEngine({pool,load,env=process.env,stripePreview=fa
       try{price=reviewQuote({trip:{arrival:start,departure:end,guests,bringingPets,code},quote,today,capacity:dbProperty.capacity});}
       catch{fail('PRICE_CHANGED','A complete current price could not be verified. Please review your reservation.');}
       if(!same(priceSnapshot(price),expected))fail('PRICE_CHANGED','Pricing has changed. Please review your reservation again.');
+      let tax=null;
+      if(live){try{tax=validateLiveTax(await taxQuote({slug,start,end,price}),price.totalBeforeTaxes);}catch{fail('TAX_UNAVAILABLE','The full tax-inclusive price could not be verified.');}
+        if(tax.taxCents!==expectedTax)fail('PRICE_CHANGED','Taxes have changed. Please review the full price.');
+      }
 
       let promotionId=null;
       if(price.discount>0){
@@ -127,16 +141,16 @@ export function createCheckoutEngine({pool,load,env=process.env,stripePreview=fa
         INSERT INTO defstar.reservations(property_slug,guest_id,source,state,check_in,check_out,guests,
           bringing_pets,pet_details,guest_request,lodging_cents,cleaning_cents,pet_fee_cents,
           discount_cents,promotion_id,tax_cents,hold_expires_at)
-        VALUES($1,$2,'direct','held',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,NULL,
-          clock_timestamp()+($14::int*interval '1 minute'))
+        VALUES($1,$2,'direct','held',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,
+          clock_timestamp()+($15::int*interval '1 minute'))
         RETURNING id,reference,hold_expires_at,security_required_cents,pre_tax_total_cents
       `,[slug,guest.id,start,end,guests,bringingPets,details.petDetails||null,details.notes||null,
-          price.lodgingSubtotal,price.cleaningFeeCents,price.petFeeCents,price.discount,promotionId,holdMinutes]);
+          price.lodgingSubtotal,price.cleaningFeeCents,price.petFeeCents,price.discount,promotionId,tax?.taxCents??null,holdMinutes]);
       if(reservation.security_required_cents!==price.securityAuthorizationCents||
         reservation.pre_tax_total_cents!==price.totalBeforeTaxes)fail('PRICE_CHANGED','Price could not be verified.');
-      if(stripePreview)await client.query(
-        'INSERT INTO defstar.stripe_checkouts(reservation_id,amount_cents,expires_at) VALUES($1,$2,$3)',
-        [reservation.id,price.totalBeforeTaxes,reservation.hold_expires_at]);
+      if(mode)await client.query(
+        'INSERT INTO defstar.stripe_checkouts(reservation_id,amount_cents,expires_at,provider_mode,security_consent_at,tax_snapshot,payment_configuration) VALUES($1,$2,$3,$4,CASE WHEN $5::boolean THEN clock_timestamp() ELSE NULL END,$6::jsonb,$7)',
+        [reservation.id,price.totalBeforeTaxes+(tax?.taxCents??0),reservation.hold_expires_at,mode,consent,tax?JSON.stringify(tax):null,live?paymentConfiguration:null]);
       for(const {date,cents} of price.lineItems)await client.query(
         'INSERT INTO defstar.reservation_rates(reservation_id,night,rate_cents) VALUES($1,$2,$3)',[reservation.id,date,cents]);
       const terms=rentalAgreement({slug,name:dbProperty.name,location:'Huron, Ohio',guests:dbProperty.capacity});
@@ -144,7 +158,7 @@ export function createCheckoutEngine({pool,load,env=process.env,stripePreview=fa
         INSERT INTO defstar.reservation_agreements(reservation_id,version,terms,acceptance_text,guest_snapshot)
         VALUES($1,$2,$3::jsonb,$4,$5::jsonb)
       `,[reservation.id,AGREEMENT_VERSION,JSON.stringify(terms),ACCEPTANCE_LABEL,
-         JSON.stringify({name:details.name,email:details.email,phone:details.phone,property:slug,start,end,guests,bringingPets,petDetails:details.petDetails})]);
+         JSON.stringify({name:details.name,email:details.email,phone:details.phone,property:slug,start,end,guests,bringingPets,petDetails:details.petDetails,...(consent?{securityConsent:{version:SECURITY_CONSENT_VERSION,text:SECURITY_CONSENT_TEXT,accepted:true}}:{})})]);
       await client.query('INSERT INTO defstar.checkout_attempts(attempt_digest,request_digest,reservation_id) VALUES($1,$2,$3)',[key,fingerprint,reservation.id]);
       await client.query("INSERT INTO defstar.reservation_events(reservation_id,event_type,actor,details) VALUES($1,'checkout_hold_created','checkout',$2::jsonb)",
         [reservation.id,JSON.stringify({agreementVersion:AGREEMENT_VERSION,holdMinutes,calendarSyncedAt:iso(calendar.time)})]);

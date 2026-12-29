@@ -1,9 +1,9 @@
 import {createHmac,timingSafeEqual} from 'node:crypto';
 
 // Fixed Stripe endpoint; test checkout is unchanged. Live use is read-only until release. No secret is sent to the browser.
-export function stripeClient(secret,{fetcher=fetch,mode='test',readOnly=false}={}) {
+export function stripeClient(secret,{fetcher=fetch,mode='test',readOnly=false,allowLiveMutations=false}={}) {
   if(!['test','live'].includes(mode))throw Error('Invalid Stripe mode');
-  if(mode==='live'&&(!readOnly||!/^rk_live_[A-Za-z0-9]+$/.test(secret||'')))throw Error('Live Stripe access requires a restricted key and read-only mode');
+  if(mode==='live'&&((!readOnly&&!allowLiveMutations)||!/^rk_live_[A-Za-z0-9]+$/.test(secret||'')))throw Error('Live Stripe access requires a restricted key and explicit mode permission');
   if(mode==='test'&&!/^(sk|rk)_test_/.test(secret||''))throw Error('A Stripe test-mode server key is required');
   async function request(method,path,params,idempotencyKey){
     if(readOnly&&method!=='GET')throw Error('Stripe mutations are disabled');
@@ -22,11 +22,19 @@ export function stripeClient(secret,{fetcher=fetch,mode='test',readOnly=false}={
     if(typeof id!=='string'||!new RegExp('^cs_'+mode+'_[A-Za-z0-9]+$').test(id))throw Error('Invalid Stripe session mode');
     return '/checkout/sessions/'+id;
   };
+  const intentPath=id=>{
+    if(typeof id!=='string'||!/^pi_[A-Za-z0-9]+$/.test(id))throw Error('Invalid PaymentIntent ID');
+    return '/payment_intents/'+id;
+  };
   return {account:()=>request('GET','/account'),create:(params,key)=>request('POST','/checkout/sessions',params,key),
     retrieve:id=>request('GET',sessionPath(id)),
-    expire:id=>request('POST',sessionPath(id)+'/expire',{})};
+    expire:id=>request('POST',sessionPath(id)+'/expire',{}),
+    createIntent:(params,key)=>request('POST','/payment_intents',params,key),
+    retrieveIntent:id=>request('GET',intentPath(id)+'?expand[]=latest_charge&expand[]=payment_method'),
+    confirmIntent:(id,params,key)=>request('POST',intentPath(id)+'/confirm',params,key),
+    cancelIntent:(id,key)=>request('POST',intentPath(id)+'/cancel',{},key)};
 }
-export function verifyStripeEvent(raw,header,secret,now=Date.now()){
+export function verifyStripeEvent(raw,header,secret,now=Date.now(),mode='test'){
   if(!Buffer.isBuffer(raw)||typeof header!=='string'||typeof secret!=='string'||!secret.startsWith('whsec_'))throw Error('Invalid webhook signature');
   const parts=header.split(',').map(x=>x.trim().split('='));
   const timestamps=parts.filter(([k])=>k==='t');
@@ -36,6 +44,6 @@ export function verifyStripeEvent(raw,header,secret,now=Date.now()){
   const expected=createHmac('sha256',secret).update(timestamp+'.').update(raw).digest();
   if(!parts.some(([k,v])=>k==='v1'&&/^[a-f0-9]{64}$/i.test(v||'')&&timingSafeEqual(expected,Buffer.from(v,'hex'))))throw Error('Invalid webhook signature');
   const event=JSON.parse(raw.toString('utf8'));
-  if(event.livemode!==false||typeof event.type!=='string')throw Error('Unexpected webhook mode');
+  if(event.livemode!==(mode==='live')||!['test','live'].includes(mode)||typeof event.type!=='string')throw Error('Unexpected webhook mode');
   return event;
 }

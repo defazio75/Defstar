@@ -1,0 +1,111 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomBytes} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
+import {PGlite} from '@electric-sql/pglite';
+import {createStripeCheckout} from '../stripe-checkout.mjs';
+import {createSecurityWorker} from '../security-authorization.mjs';
+import {properties} from '../../rates.mjs';
+import {buildQuote} from '../../quote.mjs';
+import {reviewQuote} from '../../../data/reservation-review.mjs';
+import {propertyToday} from '../../../data/booking-dates.mjs';
+import {nextDay} from '../../../data/stay-dates.mjs';
+import {AGREEMENT_VERSION} from '../../../data/rental-agreement.mjs';
+import {SECURITY_CONSENT_VERSION} from '../../security-consent.mjs';
+const db=new PGlite();
+for(const name of ['001_reservations.sql','002_checkout_holds.sql','003_stripe_checkout.sql','004_live_stripe.sql'])await db.exec(await readFile(new URL('../migrations/'+name,import.meta.url),'utf8'));
+let last=Promise.resolve();
+const pool={query:(sql,args)=>db.query(sql,args),connect:async()=>{let release;const previous=last;last=new Promise(r=>release=r);await previous;return {query:(sql,args)=>db.query(sql,args),release};}};
+const slug='nickel-plate-beach-house',today=propertyToday();
+const day=n=>{let d=today;while(n-->0)d=nextDay(d);return d;};
+const env={CHECKOUT_DIGEST_SECRET:'fixture-not-a-real-secret-000000000',PROMO_CODES_JSON:JSON.stringify({TEST10:{active:true,type:'percent',value:10}})};
+const sessions=new Map(),intents=new Map(),keys=new Map();let count=0,authCreates=0,authConfirms=0,authCancels=0;
+let fakeNow=Date.now(),shortfall=false;
+const stripe={
+ create:async(params,key)=>{
+   if(keys.has(key))return {...sessions.get(keys.get(key))};
+   const id='cs_live_Fixture'+(++count);
+   const subtotal=Object.keys(params).filter(k=>k.endsWith('[unit_amount]')).reduce((a,k)=>a+Number(params[k]),0);
+   assert.equal(params.payment_method_configuration,'pmc_Fixture');assert.equal(params['allow_promotion_codes'],'false');
+   assert.equal(params['line_items[0][tax_rates][0]'],'txr_Fixture');
+   assert.equal(params['payment_method_types[0]'],undefined);
+   const security=params['payment_intent_data[setup_future_usage]']==='off_session';
+   const session={id,livemode:true,mode:'payment',status:'open',payment_status:'unpaid',currency:'usd',
+     amount_subtotal:subtotal,amount_total:subtotal+1234,total_details:{amount_tax:1234},client_reference_id:params.client_reference_id,
+     metadata:{defstar_reference:params.client_reference_id,defstar_mode:'live'},url:'https://checkout.stripe.com/c/pay/'+id,security};
+   sessions.set(id,session);keys.set(key,id);return {...session};
+ },
+ retrieve:async id=>({...sessions.get(id)}),
+ retrieveIntent:async id=>structuredClone(intents.get(id)),
+ expire:async id=>{sessions.get(id).status='expired';return {...sessions.get(id)};},
+ createIntent:async(params,key)=>{
+   assert.equal(params.capture_method,'manual');assert.equal(params.confirm,'false');assert.equal(params.amount,'25000');
+   assert.equal(params['allowed_payment_method_types[0]'],'card');assert.ok(!('payment_method_types[0]' in params));
+   const id='pi_Security'+(++authCreates);
+   const pi={id,livemode:true,amount:25000,amount_received:0,currency:'usd',capture_method:'manual',
+      customer:params.customer,payment_method:params.payment_method,status:'requires_confirmation',
+      metadata:{defstar_security_id:params['metadata[defstar_security_id]'],defstar_mode:'live'}};
+   intents.set(id,pi);return {...pi};
+ },
+ confirmIntent:async(id,params)=>{assert.equal(params.off_session,'true');authConfirms++;
+   const pi=intents.get(id);Object.assign(pi,{status:'requires_capture',amount_capturable:25000,
+     latest_charge:{payment_method_details:{card:{capture_before:Math.floor((fakeNow+(shortfall?1:10)*86400000)/1000)}}}});return {...pi};},
+ cancelIntent:async id=>{authCancels++;intents.get(id).status='canceled';return {...intents.get(id)};}
+};
+const taxQuote=async()=>({taxCents:1234,rates:{lodging:['txr_Fixture'],cleaning:[],pet:[]}});
+const checkout=createStripeCheckout({pool,load:async()=>({ranges:[],time:Date.now()}),env,stripe,mode:'live',taxQuote,paymentConfiguration:'pmc_Fixture',frontendOrigin:'https://example.invalid'});
+const worker=createSecurityWorker({pool,stripe,clock:()=>fakeNow});
+const request=(offset,code='')=>{
+ const start=day(offset),end=day(offset+2),guests=2,bringingPets=false;
+ return {slug,start,end,guests,bringingPets,code,expectedPrice:reviewQuote({trip:{arrival:start,departure:end,guests,bringingPets,code},
+ quote:buildQuote({slug,property:properties[slug],start,end,guests,bringingPets,code,today,calendar:{ranges:[]},env}),today,capacity:10}),
+ expectedTaxCents:1234,attemptKey:randomBytes(32).toString('hex'),guestDetails:{name:'Fixture Guest',email:'test@example.invalid',phone:'555-555-0100'},
+ agreement:{accepted:true,version:AGREEMENT_VERSION},securityConsent:{accepted:true,version:SECURITY_CONSENT_VERSION}};
+};
+const row=async ref=>(await db.query('SELECT r.*,s.session_id FROM defstar.reservations r JOIN defstar.stripe_checkouts s ON s.reservation_id=r.id WHERE reference=$1',[ref])).rows[0];
+const auth=async rid=>(await db.query('SELECT * FROM defstar.security_authorizations WHERE reservation_id=$1',[rid])).rows[0];
+const complete=async ref=>{
+ const record=await row(ref),session=sessions.get(record.session_id),id='pi_Rental'+record.session_id.slice(-1);
+ Object.assign(session,{status:'complete',payment_status:'paid',payment_intent:id,customer:'cus_Fixture'});
+ intents.set(id,{id,livemode:true,status:'succeeded',amount:session.amount_total,amount_received:session.amount_total,currency:'usd',
+  metadata:session.metadata,customer:'cus_Fixture',payment_method:{id:'pm_Fixture',type:'card',customer:'cus_Fixture'},setup_future_usage:'off_session'});
+ const event={type:'checkout.session.completed',data:{object:{id:session.id,metadata:session.metadata}}};
+ await checkout.webhook(event);await checkout.webhook(event);
+ return record;
+};
+test('live charge validates full taxes and consent, confirms only verified payment, schedules but never charges $250',async()=>{
+ const invalid=request(2);invalid.securityConsent.accepted=false;await assert.rejects(checkout.start(invalid),/security/);
+ const wrong=request(4);wrong.expectedTaxCents=1235;await assert.rejects(checkout.start(wrong),/Taxes have changed/);
+ const req=request(6),res=await checkout.start(req);assert.equal(res.amountCents,req.expectedPrice.totalBeforeTaxes+1234);
+ const record=await complete(res.reference),a=await auth(record.id);
+ assert.equal((await row(res.reference)).state,'confirmed');assert.equal(a.status,'scheduled');assert.equal(a.amount_cents,25000);assert.equal(a.stripe_payment_intent_id,null);assert.equal(a.stripe_payment_method_id,'pm_Fixture');
+ const payment=(await db.query('SELECT amount_cents FROM defstar.payments WHERE reservation_id=$1',[record.id])).rows[0];
+ assert.equal(payment.amount_cents,res.amountCents);assert.equal(authCreates,0);
+ await worker.process(a.id);assert.equal(authCreates,0);
+ fakeNow=new Date(a.planned_authorization_at).getTime()+1000;
+ await worker.process(a.id);await worker.process(a.id);assert.equal(authCreates,1);assert.equal(authConfirms,1);
+ let held=await auth(record.id);assert.equal(held.status,'authorized');assert.equal(held.captured_cents,0);
+ fakeNow=new Date(a.scheduled_release_at).getTime()-1000;await worker.process(a.id);assert.equal(authCancels,0);
+ fakeNow=new Date(a.scheduled_release_at).getTime()+1000;await worker.process(a.id);await worker.process(a.id);await worker.process(a.id);
+ held=await auth(record.id);assert.equal(held.status,'released');assert.equal(held.captured_cents,0);assert.equal(authCancels,1);assert.equal(authCreates,1);
+});
+test('discount stays waive security and bypass saved-card requirement',async()=>{
+ const req=request(10,'TEST10');req.securityConsent=null;
+ const res=await checkout.start(req),record=await complete(res.reference);
+ assert.equal(record.security_required_cents,0);assert.equal(await auth(record.id),undefined);
+});
+test('short issuer window is flagged, no duplicate authorization or automatic capture',async()=>{
+ const res=await checkout.start(request(14)),record=await complete(res.reference),a=await auth(record.id);shortfall=true;
+ fakeNow=new Date(a.planned_authorization_at).getTime()+1000;
+ await worker.process(a.id);await worker.process(a.id);await worker.process(a.id);
+ const held=await auth(record.id);assert.equal(held.status,'authorized');assert.equal(held.coverage_shortfall,true);assert.equal(held.captured_cents,0);assert.equal(authCreates,2);assert.equal(authConfirms,2);
+});
+test('live webhook cannot confirm an amount or tax mismatch',async()=>{
+ const req=request(18),res=await checkout.start(req),record=await row(res.reference);
+ const session=sessions.get(record.session_id);session.amount_total++;
+ assert.equal((await row(res.reference)).state,'held');
+ await assert.rejects(checkout.status(req.attemptKey),/could not be verified/);
+ assert.equal((await row(res.reference)).state,'held');
+ assert.equal((await db.query('SELECT count(*)::int n FROM defstar.payments WHERE reservation_id=$1',[record.id])).rows[0].n,0);
+});
+test.after(async()=>db.close());

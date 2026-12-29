@@ -7,7 +7,7 @@ import { createCalendarLoader, isBlocked } from './ical.mjs';
 import { localAvailability } from './db/inventory.mjs';
 import { buildQuote } from './quote.mjs';
 const origins=new Set(['https://defstarmanagement.com','https://www.defstarmanagement.com']);
-export function createServer({load=createCalendarLoader(),readLocal=async()=>[],todayFn=propertyToday,env=process.env,preview=null}={}) {
+export function createServer({load=createCalendarLoader(),readLocal=async()=>[],todayFn=propertyToday,env=process.env,preview=null,getLiveRoutes=()=>null}={}) {
   // Merge date-only inventory sources. A failure in either source makes
   // availability unverified, not open; quotes can still estimate pricing.
   async function combinedCalendar(slug,property,today,limit) {
@@ -27,6 +27,7 @@ export function createServer({load=createCalendarLoader(),readLocal=async()=>[],
       if(origin && !allowed) return send(403,{error:'Origin not allowed'});
       if(req.method==='OPTIONS'){res.setHeader('Access-Control-Allow-Methods','GET, POST, OPTIONS');res.setHeader('Access-Control-Allow-Headers','Content-Type, Authorization');res.writeHead(204);return res.end();}
       if(preview && url.pathname.startsWith('/v1/stripe-test/'))return await preview.handle(req,url,send);
+      if(!preview && url.pathname.startsWith('/v1/stripe-live/')){const live=getLiveRoutes();return live?await live.handle(req,url,send):send(503,{error:'Live Stripe is not configured'});}
       const match=/^\/v1\/properties\/([a-z-]+)\/(calendar|quote)$/.exec(url.pathname);
       if(!match || !Object.hasOwn(properties,match[1]))return send(404,{error:'Not found'});
       const [,slug,action]=match;const property=properties[slug]; const today=todayFn();const limit=sixMonthLimit(today);
@@ -48,10 +49,11 @@ export function createServer({load=createCalendarLoader(),readLocal=async()=>[],
   });
 }
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
- let pool, retryTimer, stopping=false;
+ let pool, retryTimer, liveRuntime, reconcileTimer, reconciling=false, stopping=false;
+ const load=createCalendarLoader();
  // Keep the read-only public API available while initializing. If the local
  // inventory database is unavailable, do not advertise any night as verified.
- const server=createServer({readLocal:async(slug,start,end)=>pool?localAvailability(pool,slug,start,end):null});
+ const server=createServer({load,getLiveRoutes:()=>liveRuntime?.routes,readLocal:async(slug,start,end)=>pool?localAvailability(pool,slug,start,end):null});
  server.listen(Number(process.env.PORT)||10000,'0.0.0.0');
  async function initialize(){
    if(stopping||!process.env.DATABASE_URL)return;
@@ -61,21 +63,19 @@ if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
      if(stopping){await readyPool.end();return;}
      pool=readyPool;
      console.log('DefStar reservation schema and local inventory ready');
+     try{const {prepareLiveRuntime}=await import('./stripe-live-runtime.mjs');
+       liveRuntime=await prepareLiveRuntime({pool,load});
+       if(liveRuntime)console.log('DefStar Stripe live preflight:',JSON.stringify(liveRuntime.preflight));
+       if(liveRuntime?.reconcile)reconcileTimer=setInterval(async()=>{if(reconciling)return;reconciling=true;try{await liveRuntime.reconcile();}catch{console.error('Live reconciliation unavailable');}finally{reconciling=false;}},60000);
+     }catch{console.error('DefStar Stripe live preflight failed; checkout remains disabled.');}
    }catch{
      console.error('DefStar reservation database unavailable; public availability is unverified.');
      if(!stopping)retryTimer=setTimeout(initialize,30000);
    }
  }
  initialize();
- // An optional server-only preflight verifies the production key without
- // enabling a checkout route or making any Stripe mutation. Never log secrets.
- if(process.env.STRIPE_LIVE_SECRET_KEY || process.env.STRIPE_LIVE_ACCOUNT_ID || process.env.STRIPE_LIVE_CHECKOUT_ENABLED==='true'){
-   import('./stripe-live-config.mjs').then(({verifyLiveStripeConnection})=>verifyLiveStripeConnection())
-     .then(result=>console.log('DefStar Stripe live preflight:',JSON.stringify(result)))
-     .catch(()=>console.error('DefStar Stripe live preflight failed; checkout remains disabled.'));
- }
  process.on('SIGTERM',()=>{
-   stopping=true;clearTimeout(retryTimer);
+   stopping=true;clearTimeout(retryTimer);clearInterval(reconcileTimer);
    server.close(async()=>{if(pool)await pool.end().catch(()=>{});process.exit(0);});
  });
 }

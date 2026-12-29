@@ -2,58 +2,72 @@ import {createHmac} from 'node:crypto';
 import {createCheckoutEngine,CheckoutError} from './checkout.mjs';
 
 const fail=(code,message)=>{throw new CheckoutError(code,message);};
-const validSession=id=>typeof id==='string'&&/^cs_test_[A-Za-z0-9]+$/.test(id);
+const idOf=x=>typeof x==='string'?x:x?.id;
 const validIntent=id=>typeof id==='string'&&/^pi_[A-Za-z0-9]+$/.test(id);
-export function createStripeCheckout({pool,load,env,stripe,frontendOrigin}){
-  const engine=createCheckoutEngine({pool,load,env,stripePreview:true});
+export function createStripeCheckout({pool,load,env,stripe,frontendOrigin,mode='test',taxQuote=null,paymentConfiguration=null}){
+  if(!['test','live'].includes(mode))throw Error('Invalid payment mode');
+  const live=mode==='live';
+  const validSession=id=>typeof id==='string'&&new RegExp('^cs_'+mode+'_[A-Za-z0-9]+$').test(id);
+  // Reconciliation can run with starts disabled (for existing live payments).
+  const engine=live&&!taxQuote?null:createCheckoutEngine({pool,load,env,stripeMode:mode,taxQuote,paymentConfiguration});
   const tokenDigest=key=>createHmac('sha256',env.CHECKOUT_DIGEST_SECRET).update('attempt\0'+key).digest('hex');
   const select=`SELECT r.id,r.reference,r.property_slug,r.state AS reservation_state,
     r.check_in::text,r.check_out::text,r.lodging_cents,r.discount_cents,r.cleaning_cents,r.pet_fee_cents,
-    r.security_required_cents,g.email,p.name,s.state,s.session_id,s.amount_cents,s.expires_at
+    r.security_required_cents,r.tax_cents,r.pre_tax_total_cents,g.email,p.name,s.state,s.session_id,s.amount_cents,s.expires_at,s.provider_mode,s.tax_snapshot,s.security_consent_at,s.payment_configuration
     FROM defstar.stripe_checkouts s JOIN defstar.reservations r ON r.id=s.reservation_id
     JOIN defstar.guests g ON g.id=r.guest_id JOIN defstar.properties p ON p.slug=r.property_slug`;
   async function lookup(key){
     if(typeof key!=='string'||!/^[A-Za-z0-9_-]{32,128}$/.test(key))fail('INVALID','Invalid checkout attempt.');
-    const {rows:[row]}=await pool.query(select+' JOIN defstar.checkout_attempts a ON a.reservation_id=r.id WHERE a.attempt_digest=$1',[tokenDigest(key)]);
-    if(!row)fail('NOT_FOUND','No matching test checkout.');
+    const {rows:[row]}=await pool.query(select+' JOIN defstar.checkout_attempts a ON a.reservation_id=r.id WHERE a.attempt_digest=$1 AND s.provider_mode=$2',[tokenDigest(key),mode]);
+    if(!row)fail('NOT_FOUND','No matching checkout.');
     return row;
   }
   function response(row){
-    return {reference:row.reference,state:row.state,mode:'test',confirmed:row.state==='paid'&&row.reservation_state==='confirmed',
+    return {reference:row.reference,state:row.state,mode,confirmed:row.state==='paid'&&['confirmed','checked_in','checked_out'].includes(row.reservation_state),
       amountCents:row.amount_cents,expiresAt:new Date(row.expires_at).toISOString()};
   }
   function params(row){
-    const out={mode:'payment','payment_method_types[0]':'card',customer_email:row.email,
-      client_reference_id:row.reference,'metadata[defstar_reference]':row.reference,'metadata[defstar_mode]':'test',
-      'payment_intent_data[metadata][defstar_reference]':row.reference,expires_at:String(Math.floor(new Date(row.expires_at)/1000)),
+    const out={mode:'payment',customer_email:row.email,integration_identifier:'defstar-booking-kfmpzvha',
+      client_reference_id:row.reference,'metadata[defstar_reference]':row.reference,'metadata[defstar_mode]':mode,
+      'payment_intent_data[metadata][defstar_reference]':row.reference,'payment_intent_data[metadata][defstar_mode]':mode,expires_at:String(Math.floor(new Date(row.expires_at)/1000)),
       success_url:frontendOrigin+'/booking-result/?result=success',cancel_url:frontendOrigin+'/booking-result/?result=cancel',
       'automatic_tax[enabled]':'false','allow_promotion_codes':'false'};
-    const items=[[row.name+' — lodging (after discounts)',row.lodging_cents-row.discount_cents],['Cleaning fee',row.cleaning_cents],['Pet fee',row.pet_fee_cents]].filter(x=>x[1]>0);
-    items.forEach(([name,amount],i)=>Object.assign(out,{
+    if(live){
+      out.payment_method_configuration=row.payment_configuration;
+      if(row.security_required_cents===25000){
+        if(!row.security_consent_at)fail('AGREEMENT_REQUIRED','Security authorization consent is missing.');
+        out.customer_creation='always';out['payment_intent_data[setup_future_usage]']='off_session';
+      }
+    }
+    const items=[[row.name+' — lodging (after discounts)',row.lodging_cents-row.discount_cents,'lodging'],['Cleaning fee',row.cleaning_cents,'cleaning'],['Pet fee',row.pet_fee_cents,'pet']].filter(x=>x[1]>0);
+    items.forEach(([name,amount,kind],i)=>{Object.assign(out,{
       [`line_items[${i}][price_data][currency]`]:'usd',
-      [`line_items[${i}][price_data][product_data][name]`]:'TEST ONLY — '+name,
+      [`line_items[${i}][price_data][product_data][name]`]:live?name:'TEST ONLY — '+name,
       [`line_items[${i}][price_data][unit_amount]`]:String(amount),
-      [`line_items[${i}][quantity]`]:'1'}));
+      [`line_items[${i}][quantity]`]:'1'});if(live){out[`line_items[${i}][price_data][tax_behavior]`]='exclusive';row.tax_snapshot.rates[kind].forEach((id,j)=>{out[`line_items[${i}][tax_rates][${j}]`]=id;});}});
     return out;
   }
   // Stripe is the source of payment truth; never use a browser redirect to confirm.
   function validate(session,row){
-    if(!validSession(session?.id)||session.livemode!==false||session.mode!=='payment'||
+    if(!validSession(session?.id)||session.livemode!==live||session.mode!=='payment'||
       session.currency!=='usd'||session.amount_total!==row.amount_cents||
       session.client_reference_id!==row.reference||session.metadata?.defstar_reference!==row.reference||
-      session.metadata?.defstar_mode!=='test'||(row.session_id&&row.session_id!==session.id))
-      fail('PAYMENT_MISMATCH','Test payment could not be verified.');
+      session.metadata?.defstar_mode!==mode||(row.session_id&&row.session_id!==session.id))
+      fail('PAYMENT_MISMATCH',mode==='test'?'Test payment could not be verified.':'Payment could not be verified.');
+    if(live&&(row.provider_mode!==mode||session.amount_subtotal!==row.pre_tax_total_cents||session.total_details?.amount_tax!==row.tax_cents))fail('PAYMENT_MISMATCH','Tax or payment amount could not be verified.');
   }
   async function apply(session){
     const ref=session?.metadata?.defstar_reference;
-    if(session?.metadata?.defstar_mode!=='test'||typeof ref!=='string')return null;
+    if(session?.metadata?.defstar_mode!==mode||typeof ref!=='string')return null;
+    const paid=live&&session.status==='complete'&&session.payment_status==='paid'&&validIntent(idOf(session.payment_intent));
+    const intent=paid?await stripe.retrieveIntent(idOf(session.payment_intent)):null;
     const client=await pool.connect();
     try{
       await client.query('BEGIN');
-      const {rows:[initial]}=await client.query(select+' WHERE r.reference=$1',[ref]);
+      const {rows:[initial]}=await client.query(select+' WHERE r.reference=$1 AND s.provider_mode=$2',[ref,mode]);
       if(!initial){await client.query('COMMIT');return null;}
       await client.query('SELECT slug FROM defstar.properties WHERE slug=$1 FOR UPDATE',[initial.property_slug]);
-      const {rows:[row]}=await client.query(select+' WHERE r.reference=$1 FOR UPDATE OF s,r',[ref]);
+      const {rows:[row]}=await client.query(select+' WHERE r.reference=$1 AND s.provider_mode=$2 FOR UPDATE OF s,r',[ref,mode]);
       validate(session,row);
       let result=response(row);
       // Terminal states are monotonic; replay/out-of-order events cannot release paid nights.
@@ -63,17 +77,25 @@ export function createStripeCheckout({pool,load,env,stripe,frontendOrigin}){
         await client.query('COMMIT');return result;
       }
       if(row.reservation_state!=='held')fail('PAYMENT_MISMATCH','Reservation requires review.');
-      if(session.status==='complete'&&session.payment_status==='paid'&&validIntent(session.payment_intent)){
-        await client.query("UPDATE defstar.stripe_checkouts SET state='paid',session_id=$2,payment_intent_id=$3 WHERE reservation_id=$1",[row.id,session.id,session.payment_intent]);
+      if(session.status==='complete'&&session.payment_status==='paid'&&validIntent(idOf(session.payment_intent))){
+        if(live&&(intent.id!==idOf(session.payment_intent)||intent.livemode!==true||intent.status!=='succeeded'||intent.currency!=='usd'||intent.amount!==row.amount_cents||intent.amount_received!==row.amount_cents||intent.metadata?.defstar_reference!==row.reference||intent.metadata?.defstar_mode!==mode))fail('PAYMENT_MISMATCH','Stripe PaymentIntent could not be verified.');
+        await client.query("UPDATE defstar.stripe_checkouts SET state='paid',session_id=$2,payment_intent_id=$3 WHERE reservation_id=$1",[row.id,session.id,idOf(session.payment_intent)]);
         await client.query(`INSERT INTO defstar.payments(reservation_id,provider,kind,status,amount_cents,provider_reference,idempotency_key,resolved_at)
-          VALUES($1,'stripe','full_payment','succeeded',$2,$3,$4,clock_timestamp())`,[row.id,row.amount_cents,session.payment_intent,'stripe-test:'+row.reference]);
+          VALUES($1,'stripe','full_payment','succeeded',$2,$3,$4,clock_timestamp())`,[row.id,row.amount_cents,idOf(session.payment_intent),'stripe-'+mode+':'+row.reference]);
         await client.query("UPDATE defstar.reservations SET state='confirmed',updated_at=clock_timestamp() WHERE id=$1",[row.id]);
-        await client.query("INSERT INTO defstar.reservation_events(reservation_id,event_type,actor) VALUES($1,'stripe_test_payment_confirmed','stripe')",[row.id]);
+        if(live&&row.security_required_cents===25000){
+          const customer=idOf(session.customer),method=intent.payment_method;
+          const saved=Boolean(row.security_consent_at&&/^cus_[A-Za-z0-9]+$/.test(customer||'')&&idOf(intent.customer)===customer&&method?.type==='card'&&idOf(method.customer)===customer&&/^pm_[A-Za-z0-9]+$/.test(idOf(method)||'')&&intent.setup_future_usage==='off_session');
+          await client.query(`INSERT INTO defstar.security_authorizations(reservation_id,status,stripe_customer_id,stripe_payment_method_id,consent_recorded_at,planned_authorization_at,scheduled_release_at,idempotency_key,provider_mode,review_reason)
+            VALUES($1,$2,$3,$4,$5,($6::date+time '15:00') AT TIME ZONE 'America/New_York',(($7::date+time '10:00') AT TIME ZONE 'America/New_York')+interval '48 hours',$8,'live',$9)`,
+            [row.id,saved?'scheduled':'failed',saved?customer:null,saved?idOf(method):null,row.security_consent_at,row.check_in,row.check_out,'security-live:'+row.reference,saved?null:'Saved card or consent could not be verified; contact guest.']);
+        }
+        await client.query("INSERT INTO defstar.reservation_events(reservation_id,event_type,actor) VALUES($1,$2,'stripe')",[row.id,'stripe_'+mode+'_payment_confirmed']);
         result={...result,state:'paid',confirmed:true};
       }else if(session.status==='expired'&&session.payment_status==='unpaid'){
         await client.query("UPDATE defstar.stripe_checkouts SET state='expired',session_id=$2 WHERE reservation_id=$1",[row.id,session.id]);
         await client.query("UPDATE defstar.reservations SET state='expired',updated_at=clock_timestamp() WHERE id=$1",[row.id]);
-        await client.query("INSERT INTO defstar.reservation_events(reservation_id,event_type,actor) VALUES($1,'stripe_test_checkout_expired','stripe')",[row.id]);
+        await client.query("INSERT INTO defstar.reservation_events(reservation_id,event_type,actor) VALUES($1,$2,'stripe')",[row.id,'stripe_'+mode+'_checkout_expired']);
         result={...result,state:'expired'};
       }else{
         // An unrecognized or payment-pending response stays blocked, never released.
@@ -86,6 +108,7 @@ export function createStripeCheckout({pool,load,env,stripe,frontendOrigin}){
   }
   async function start(input){
     // Idempotency check and server price/availability validation precede any Stripe creation.
+    if(!engine)fail('NOT_CONFIGURED','Live checkout is awaiting verified taxes.');
     await engine.createHold(input);
     const row=await lookup(input.attemptKey);
     let session;
@@ -93,8 +116,8 @@ export function createStripeCheckout({pool,load,env,stripe,frontendOrigin}){
     else{
       // The request parameters and expiry are stable across retries. If Stripe's
       // response is lost, retry the same idempotency key, never create a new one.
-      if(new Date(row.expires_at).getTime()-Date.now()<31*60000)fail('HOLD_EXPIRED','Test checkout requires reconciliation. Contact the tester.');
-      session=await stripe.create(params(row),'defstar-test-'+row.reference);
+      if(new Date(row.expires_at).getTime()-Date.now()<31*60000)fail('HOLD_EXPIRED','Checkout requires reconciliation. Please contact DefStar.');
+      session=await stripe.create(params(row),'defstar-'+mode+'-'+row.reference);
     }
     validate(session,row);
     const result=await apply(session);
@@ -116,12 +139,12 @@ export function createStripeCheckout({pool,load,env,stripe,frontendOrigin}){
   async function webhook(event){
     if(!['checkout.session.completed','checkout.session.expired','checkout.session.async_payment_succeeded','checkout.session.async_payment_failed'].includes(event.type))return;
     const session=event.data?.object;
-    if(!validSession(session?.id)||session.metadata?.defstar_mode!=='test')return;
+    if(!validSession(session?.id)||session.metadata?.defstar_mode!==mode)return;
     await apply(await stripe.retrieve(session.id));
   }
   async function reconcile(){
-    const {rows}=await pool.query("SELECT session_id FROM defstar.stripe_checkouts WHERE state IN ('open','review') AND session_id IS NOT NULL ORDER BY expires_at LIMIT 100");
-    for(const row of rows){try{await apply(await stripe.retrieve(row.session_id));}catch{console.error('Test Stripe session reconciliation failed');}}
+    const {rows}=await pool.query("SELECT session_id FROM defstar.stripe_checkouts WHERE state IN ('open','review') AND session_id IS NOT NULL AND provider_mode=$1 ORDER BY expires_at LIMIT 100",[mode]);
+    for(const row of rows){try{await apply(await stripe.retrieve(row.session_id));}catch{console.error('Stripe session reconciliation failed');}}
   }
   return {start,status,webhook,reconcile};
 }

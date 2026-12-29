@@ -12,7 +12,7 @@ import {propertyToday} from '../../../data/booking-dates.mjs';
 import {nextDay} from '../../../data/stay-dates.mjs';
 import {AGREEMENT_VERSION} from '../../../data/rental-agreement.mjs';
 const db=new PGlite();
-for(const name of ['001_reservations.sql','002_checkout_holds.sql','003_stripe_checkout.sql'])await db.exec(await readFile(new URL('../migrations/'+name,import.meta.url),'utf8'));
+for(const name of ['001_reservations.sql','002_checkout_holds.sql','003_stripe_checkout.sql','004_live_stripe.sql'])await db.exec(await readFile(new URL('../migrations/'+name,import.meta.url),'utf8'));
 let last=Promise.resolve();
 const pool={query:(sql,args)=>db.query(sql,args),connect:async()=>{let release;const previous=last;last=new Promise(r=>release=r);await previous;return {query:(sql,args)=>db.query(sql,args),release};}};
 const slug='nickel-plate-beach-house',today=propertyToday();
@@ -25,7 +25,7 @@ const stripe={
     const id='cs_test_Fixture'+(++count);
     const amounts=Object.keys(params).filter(k=>k.endsWith('[unit_amount]')).map(k=>Number(params[k]));
     assert.equal(params['automatic_tax[enabled]'],'false');
-    assert.equal(params['payment_method_types[0]'],'card');
+    assert.equal(params['payment_method_types[0]'],undefined);
     assert.ok(Number(params.expires_at)-Date.now()/1000>=30*60);
     assert.equal(params.success_url,'https://preview.example.invalid/booking-result/?result=success');
     const session={id,livemode:false,mode:'payment',status:'open',payment_status:'unpaid',currency:'usd',amount_total:amounts.reduce((a,b)=>a+b,0),

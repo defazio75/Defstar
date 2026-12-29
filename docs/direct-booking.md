@@ -280,38 +280,110 @@ than relying on stale iCal; verify actual limits, permits and legal agreement.
 No real charges, security authorizations, emails or inventory changes are
 enabled by this preview. A separate reviewed live release is required.
 
-## Production connection preflight (payment activation remains disabled)
+## Live Stripe payment and incidental authorization foundation (not activated)
 
-The live DefStar Stripe account and website are distinct from ChatGPT's Stripe
-connector. The existing booking API can verify a live, restricted key without
-creating Checkout Sessions, charges, refunds, or changing reservations. This
-preflight is optional; an absent or invalid key keeps the public inquiry flow
-available. A failure logs only a generic message. It is not a live payment test.
+The production website uses its own restricted live key, independently of
+ChatGPT's Stripe connection. The feature branch now includes live-mode payment
+verification, durable separate tax and payment configuration snapshots, a
+signed live webhook handler, and a manual-capture security authorization
+worker. The existing live website is still inquiry-only. No real payment,
+authorization, deployment, event registration, or account change was made.
 
-After reviewing and deploying this feature branch's connection preflight to the
-existing `defstar-booking-api` service (no additional Render service required),
-configure only server-side values in the Render Dashboard:
+### Credentials and deployment
 
-- `STRIPE_LIVE_ACCOUNT_ID`: the intended DefStar Management Stripe account ID.
-- `STRIPE_LIVE_SECRET_KEY`: a restricted live key created in that account, with
-  Account read permission for the preflight. Grant narrowly scoped Checkout
-  Sessions permissions at the payment implementation stage; do not use a
-  full-access secret. Never transmit the key through chat or GitHub.
-- `STRIPE_LIVE_CHECKOUT_ENABLED=false`: keep the activation switch off; the
-  preflight rejects an attempt to turn it on until live fulfillment is built.
-- `STRIPE_LIVE_WEBHOOK_SECRET`: do not set until the live signed webhook
-  destination is implemented and registered. Test and live secrets are distinct.
+Use the existing `defstar-booking-api` Render web service, currently serving
+`https://defstar-booking-api.onrender.com`. Do not create another service just
+for account linkage. Once this code is reviewed and deployed, enter only
+server-side credentials directly in Render's protected environment settings:
 
-The preflight verifies the returned account ID against the configured account,
-reports charges/payouts eligibility, and only accepts restricted live keys.
-Neither eligibility flag is a substitute for payment validation or webhook
-verification. It makes only a GET request to Stripe. The existing sandbox
-checkout remains separate and unchanged. No live payment route is installed.
+- `STRIPE_LIVE_ACCOUNT_ID`: intended DefStar Management Stripe account ID.
+- `STRIPE_LIVE_SECRET_KEY`: restricted live key. Start with Account read;
+  later grant Checkout Sessions write/read, PaymentIntents write/read, and
+  read access to associated Customers, Payment Methods and Charges required
+  by expanded responses. Confirm actual permissions in sandbox logs before
+  live use. Never send a real key through chat or GitHub.
+- `CHECKOUT_DIGEST_SECRET`: stable server-only random secret, at least 32
+  characters; do not rotate while attempts exist without a migration plan.
+- `STRIPE_LIVE_CHECKOUT_ENABLED=false`: no live starts until the actual
+  tax provider, tax-inclusive guest quote, verified guest checkout access,
+  abuse controls and launch approval are implemented.
+- `STRIPE_LIVE_WEBHOOK_SECRET`: endpoint signing secret from the live Stripe
+  event destination after deploying the handler, not the sandbox secret.
+- `STRIPE_LIVE_SECURITY_ENABLED=false`: the worker must remain off until
+  separate reviewed activation, saved-card consent and durable scheduler
+  configuration are tested. The runtime also requires the separate
+  `STRIPE_LIVE_SECURITY_RELEASE_APPROVED` and
+  `STRIPE_LIVE_SCHEDULER_VERIFIED` switches for security mutations.
+  Do not set any activation flags now.
 
-Production completion sequence: tax rates or Stripe Tax verified against each
-property's location; transparent tax-inclusive quote; live Checkout and signed
-webhook fulfillment; scheduled separate security authorization with explicit
-saved-payment consent and capture-window handling; refunds; confirmation emails;
-verified guest access and abuse controls; channel synchronization and admin
-reconciliation. Then test the complete flow in the existing Stripe sandbox
-using isolated inventory, and activate the live routes only after approval.
+The live key preflight verifies account identity, charges/payouts eligibility
+and the key's mode. The application does not accept live keys in the test
+preview. Register the live webhook at
+`https://defstar-booking-api.onrender.com/v1/stripe-live/webhook`
+once the handler is deployed. Subscribe to:
+- checkout.session.completed
+- checkout.session.expired
+- checkout.session.async_payment_succeeded
+- checkout.session.async_payment_failed
+- payment_intent.amount_capturable_updated
+- payment_intent.canceled
+- payment_intent.payment_failed
+- payment_intent.succeeded
+
+The raw-body signature, timestamp and live mode are verified before processing.
+The handler retrieves Stripe's canonical Checkout Session and PaymentIntent,
+matches the local reference, currency, full tax-inclusive amount, subtotal,
+tax, provider mode and payment status, and writes the successful rental payment
+plus reservation confirmation atomically. Delivery retries are idempotent;
+unresolved or delayed payments keep nights blocked rather than risk selling
+them twice. Unknown creation responses outside the safe retry window require
+operator reconciliation; no silent inventory release.
+
+### $250 hotel-style hold
+
+For a regular paid booking, Checkout is designed to use a Stripe payment-method
+configuration with an eligible card and save it for later (only after a separate
+versioned, recorded authorization consent). The rental payment excludes the
+$250. A valid discount waives the authorization and the card-storage requirement.
+The worker schedules a separate PaymentIntent for **3 PM Eastern on the arrival
+date** (one hour before scheduled check-in), with manual capture, $250 USD and
+no actual charge. Creation and confirmation use separately stable idempotency
+keys, persist the PaymentIntent ID before confirmation, and retrieve provider
+truth if a response is lost. The guest's card is never stored locally; only
+Stripe IDs and the consent record are stored.
+
+The normal release target is 48 hours after scheduled 10 AM Eastern checkout;
+if actual checkout is recorded later, the target extends to 48 hours after
+that actual checkout. A cancellation can release an outstanding authorization
+before the stay. A documented issue can place the authorization into review;
+automatic capture is not implemented and no callback can capture money.
+Manual resolution, any documented damage charge, incident alerting and
+guest reauthentication will require the operator workflow before launch.
+
+Stripe card holds have finite authorization windows. Use the real
+`capture_before` value from the expanded Charge. The worker flags a short
+window or verification/decline issue, and does not silently reauthorize,
+double-hold or capture. Extended authorization may be requested only after
+confirming account/network eligibility; the worker supports an opt-in
+`STRIPE_LIVE_EXTENDED_AUTH_VERIFIED` flag, default off. A bank may release
+funds later than the cancellation time.
+
+A minute-based worker is wired into the existing API runtime but cannot provide
+reliable timed actions on Render's sleeping free plan. Before enabling it,
+confirm an always-on existing service or a durable scheduled job; no new
+resources or plan upgrades were requested or made. Provider webhooks,
+reconciliation and alerts must remain available during any outage.
+
+### Remaining release gates
+
+The live Checkout core consumes a verified location-specific tax quote with
+exclusive Stripe tax-rate IDs and a reviewed tax-inclusive amount; it never
+defaults tax to zero. The actual lodging-tax solution is deferred (no rates
+assumed or set). It also requires a verified card-compatible payment-method
+configuration, guest/session authentication, frontend consent and full-price
+review, durable scheduler, secure live keys, signed event destination,
+confirmation email delivery, refund/incident/admin workflows and actual
+channel synchronization verification. Private live routes are not exposed
+to guests yet. The automated tests use simulated Stripe responses and PGlite,
+not genuine live transactions. Run end-to-end tests in the Stripe sandbox and
+isolated database before switching on live payments.
