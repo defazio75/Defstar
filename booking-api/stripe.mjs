@@ -33,6 +33,9 @@ export function stripeClient(secret,{fetcher=fetch,mode='test',readOnly=false,al
       if(!/^acct_[A-Za-z0-9]+$/.test(id||''))throw Error('Invalid account ID');
       if(mode==='live'&&id!==accountContext)throw Error('Stripe account context mismatch');
       return request('GET','/core/accounts/'+id+'?include[0]=configuration.merchant',null,null,'v2');
+    },retrieveTaxRate:id=>{
+      if(typeof id!=='string'||!/^txr_[A-Za-z0-9]+$/.test(id))throw Error('Invalid Stripe tax-rate ID');
+      return request('GET','/tax_rates/'+id);
     },create:(params,key)=>request('POST','/checkout/sessions',params,key),
     retrieve:id=>request('GET',sessionPath(id)),
     expire:id=>request('POST',sessionPath(id)+'/expire',{}),

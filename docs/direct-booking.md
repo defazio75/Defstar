@@ -387,3 +387,39 @@ channel synchronization verification. Private live routes are not exposed
 to guests yet. The automated tests use simulated Stripe responses and PGlite,
 not genuine live transactions. Run end-to-end tests in the Stripe sandbox and
 isolated database before switching on live payments.
+
+### Huron lodging-tax configuration (preflight only)
+
+The operator confirmed both Huron properties are registered with Erie County,
+remit the 4% Erie County and 3% Huron city lodging taxes, and currently exclude
+cleaning and pet fees from the taxable rent. The proposed direct-booking
+calculation therefore applies the two tax rates to the nightly rental subtotal
+after valid discounts, not to cleaning, pet fees, or the separate refundable
+card authorization. The official Huron rent definition is broad; confirm the
+fee exclusions with the county tax office or tax professional for direct
+bookings, and confirm that no additional Ohio sales tax applies, before setting
+the policy verification switch. The county collects both local portions.
+Sources: https://auditor.eriecounty.oh.gov/lodging-tax and
+https://codelibrary.amlegal.com/codes/huron/latest/huron_oh/0-0-0-3685 .
+Stays of 30 nights or more are not covered by this calculation and require
+manual review.
+
+Create exclusive manual Stripe tax rates (not automatic customer-address tax)
+named **Erie County Lodging Tax** (4%) and **Huron Lodging Tax** (3%), then set
+their non-secret IDs in the backend:
+- `STRIPE_LIVE_ERIE_LODGING_TAX_RATE_ID`: `txr_...` for Erie County.
+- `STRIPE_LIVE_HURON_LODGING_TAX_RATE_ID`: `txr_...` for Huron.
+- Restricted application key: allow **Tax Rates: Read**, not Write.
+- `DEFSTAR_LODGING_TAX_POLICY_VERIFIED`: leave false/unset until fee exclusions
+  and any other applicable tax obligations are confirmed.
+
+The read-only preflight checks both distinct IDs, active live objects, exact
+percentages and names, exclusive tax behavior, and matching country/state if
+present. It reports sanitized readiness; missing/invalid or inaccessible
+rates never enable a tax quote or deactivate the already-connected webhook.
+The calculator rounds each jurisdiction once against the discounted lodging
+line in integer cents. A valid policy and verified rates provide a backend
+quote function, but it is deliberately not connected to payment creation until
+the card configuration, guest verification, quote/consent UI and other release
+gates are satisfied. Verify rounding and the final Stripe tax total in the
+sandbox; no real charge or hold is created by this preflight.
