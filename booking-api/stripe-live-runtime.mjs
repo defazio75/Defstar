@@ -17,7 +17,7 @@ export async function prepareLiveRuntime({pool,load,env=process.env,fetcher=fetc
   // It suffices for webhook setup and read-only operations, never for money mutations.
   const securityEnabled=config.securityEnabled&&preflight.directAccountVerified===true;
   const stripe=stripeClient(config.secret,{fetcher,mode:'live',accountContext:config.accountId,readOnly:!securityEnabled,allowLiveMutations:securityEnabled});
-  const lodgingTax=preflight.directAccountVerified===true?await prepareLodgingTax({stripe,env}):null;
+  const lodgingTax=preflight.directAccountVerified===true?await prepareLodgingTax({env}):null;
   if(lodgingTax)preflight.lodgingTax=lodgingTax.status;
   // The quote function is not wired to payment creation until the separate
   // card configuration, guest authorization and release gates are implemented.

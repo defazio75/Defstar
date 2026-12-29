@@ -1,5 +1,5 @@
 // Shared estimate for the two Huron properties. The calculation is a preview
-// until the production backend verifies the rates and fee treatment.
+// until DefStar verifies the applicable tax policy and fee treatment.
 import {nightsBetween} from './stay-dates.mjs';
 export const LODGING_TAX_RATES=Object.freeze([
   Object.freeze({name:'Erie County Lodging Tax',percentage:4}),

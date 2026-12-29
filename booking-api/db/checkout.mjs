@@ -113,7 +113,7 @@ export function createCheckoutEngine({pool,load,env=process.env,stripePreview=fa
       catch{fail('PRICE_CHANGED','A complete current price could not be verified. Please review your reservation.');}
       if(!same(priceSnapshot(price),expected))fail('PRICE_CHANGED','Pricing has changed. Please review your reservation again.');
       let tax=null;
-      if(live){try{tax=validateLiveTax(await taxQuote({slug,start,end,price}),price.totalBeforeTaxes);}catch{fail('TAX_UNAVAILABLE','The full tax-inclusive price could not be verified.');}
+      if(live){try{tax=validateLiveTax(await taxQuote({slug,start,end,price}),{slug,start,end,price});}catch{fail('TAX_UNAVAILABLE','The full tax-inclusive price could not be verified.');}
         if(tax.taxCents!==expectedTax)fail('PRICE_CHANGED','Taxes have changed. Please review the full price.');
       }
 

@@ -12,6 +12,7 @@ import {propertyToday} from '../../../data/booking-dates.mjs';
 import {nextDay} from '../../../data/stay-dates.mjs';
 import {AGREEMENT_VERSION} from '../../../data/rental-agreement.mjs';
 import {SECURITY_CONSENT_VERSION} from '../../security-consent.mjs';
+import {manualLodgingTaxQuote,MANUAL_LODGING_TAX_MODE} from '../../live-lodging-tax.mjs';
 const db=new PGlite();
 for(const name of ['001_reservations.sql','002_checkout_holds.sql','003_stripe_checkout.sql','004_live_stripe.sql'])await db.exec(await readFile(new URL('../migrations/'+name,import.meta.url),'utf8'));
 let last=Promise.resolve();
@@ -27,12 +28,18 @@ const stripe={
    const id='cs_live_Fixture'+(++count);
    const subtotal=Object.keys(params).filter(k=>k.endsWith('[unit_amount]')).reduce((a,k)=>a+Number(params[k]),0);
    assert.equal(params.payment_method_configuration,'pmc_Fixture');assert.equal(params['allow_promotion_codes'],'false');
-   assert.equal(params['line_items[0][tax_rates][0]'],'txr_Fixture');
+   assert.equal(params['automatic_tax[enabled]'],'false');
+   assert.ok(!Object.keys(params).some(k=>k.includes('[tax_rates]')));
+   const values=Object.fromEntries(Object.keys(params).filter(k=>k.endsWith('[product_data][name]')).map(k=>[params[k],Number(params[k.replace('[product_data][name]','[unit_amount]')])]));
+   assert.equal(values['Erie County Lodging Tax (4%)'],Number(params['metadata[erie_lodging_tax_cents]']));
+   assert.equal(values['Huron Lodging Tax (3%)'],Number(params['metadata[huron_lodging_tax_cents]']));
+   assert.equal(params['metadata[defstar_tax_mode]'],MANUAL_LODGING_TAX_MODE);
+   assert.equal(params['payment_intent_data[metadata][erie_lodging_tax_cents]'],params['metadata[erie_lodging_tax_cents]']);
    assert.equal(params['payment_method_types[0]'],undefined);
    const security=params['payment_intent_data[setup_future_usage]']==='off_session';
    const session={id,livemode:true,mode:'payment',status:'open',payment_status:'unpaid',currency:'usd',
-     amount_subtotal:subtotal,amount_total:subtotal+1234,total_details:{amount_tax:1234},client_reference_id:params.client_reference_id,
-     metadata:{defstar_reference:params.client_reference_id,defstar_mode:'live'},url:'https://checkout.stripe.com/c/pay/'+id,security};
+     amount_subtotal:subtotal,amount_total:subtotal,total_details:{amount_tax:0},client_reference_id:params.client_reference_id,
+     metadata:{defstar_reference:params.client_reference_id,defstar_mode:'live',defstar_tax_mode:params['metadata[defstar_tax_mode]'],erie_lodging_tax_cents:params['metadata[erie_lodging_tax_cents]'],huron_lodging_tax_cents:params['metadata[huron_lodging_tax_cents]']},url:'https://checkout.stripe.com/c/pay/'+id,security};
    sessions.set(id,session);keys.set(key,id);return {...session};
  },
  retrieve:async id=>({...sessions.get(id)}),
@@ -52,17 +59,17 @@ const stripe={
      latest_charge:{payment_method_details:{card:{capture_before:Math.floor((fakeNow+(shortfall?1:10)*86400000)/1000)}}}});return {...pi};},
  cancelIntent:async id=>{authCancels++;intents.get(id).status='canceled';return {...intents.get(id)};}
 };
-const taxQuote=async()=>({taxCents:1234,rates:{lodging:['txr_Fixture'],cleaning:[],pet:[]}});
+const taxQuote=manualLodgingTaxQuote;
 const checkout=createStripeCheckout({pool,load:async()=>({ranges:[],time:Date.now()}),env,stripe,mode:'live',taxQuote,paymentConfiguration:'pmc_Fixture',frontendOrigin:'https://example.invalid'});
 const worker=createSecurityWorker({pool,stripe,clock:()=>fakeNow});
 const request=(offset,code='')=>{
  const start=day(offset),end=day(offset+2),guests=2,bringingPets=false;
- return {slug,start,end,guests,bringingPets,code,expectedPrice:reviewQuote({trip:{arrival:start,departure:end,guests,bringingPets,code},
- quote:buildQuote({slug,property:properties[slug],start,end,guests,bringingPets,code,today,calendar:{ranges:[]},env}),today,capacity:10}),
- expectedTaxCents:1234,attemptKey:randomBytes(32).toString('hex'),guestDetails:{name:'Fixture Guest',email:'test@example.invalid',phone:'555-555-0100'},
+ const expectedPrice=reviewQuote({trip:{arrival:start,departure:end,guests,bringingPets,code},
+ quote:buildQuote({slug,property:properties[slug],start,end,guests,bringingPets,code,today,calendar:{ranges:[]},env}),today,capacity:10});
+ return {slug,start,end,guests,bringingPets,code,expectedPrice,expectedTaxCents:manualLodgingTaxQuote({slug,start,end,price:expectedPrice}).taxCents,attemptKey:randomBytes(32).toString('hex'),guestDetails:{name:'Fixture Guest',email:'test@example.invalid',phone:'555-555-0100'},
  agreement:{accepted:true,version:AGREEMENT_VERSION},securityConsent:{accepted:true,version:SECURITY_CONSENT_VERSION}};
 };
-const row=async ref=>(await db.query('SELECT r.*,s.session_id FROM defstar.reservations r JOIN defstar.stripe_checkouts s ON s.reservation_id=r.id WHERE reference=$1',[ref])).rows[0];
+const row=async ref=>(await db.query('SELECT r.*,s.session_id,s.tax_snapshot FROM defstar.reservations r JOIN defstar.stripe_checkouts s ON s.reservation_id=r.id WHERE reference=$1',[ref])).rows[0];
 const auth=async rid=>(await db.query('SELECT * FROM defstar.security_authorizations WHERE reservation_id=$1',[rid])).rows[0];
 const complete=async ref=>{
  const record=await row(ref),session=sessions.get(record.session_id),id='pi_Rental'+record.session_id.slice(-1);
@@ -75,9 +82,10 @@ const complete=async ref=>{
 };
 test('live charge validates full taxes and consent, confirms only verified payment, schedules but never charges $250',async()=>{
  const invalid=request(2);invalid.securityConsent.accepted=false;await assert.rejects(checkout.start(invalid),/security/);
- const wrong=request(4);wrong.expectedTaxCents=1235;await assert.rejects(checkout.start(wrong),/Taxes have changed/);
- const req=request(6),res=await checkout.start(req);assert.equal(res.amountCents,req.expectedPrice.totalBeforeTaxes+1234);
+ const wrong=request(4);wrong.expectedTaxCents+=1;await assert.rejects(checkout.start(wrong),/Taxes have changed/);
+ const req=request(6),res=await checkout.start(req);assert.equal(res.amountCents,req.expectedPrice.totalBeforeTaxes+req.expectedTaxCents);
  const record=await complete(res.reference),a=await auth(record.id);
+ assert.deepEqual(record.tax_snapshot,manualLodgingTaxQuote({slug,start:req.start,end:req.end,price:req.expectedPrice}));assert.equal(record.tax_cents,req.expectedTaxCents);
  assert.equal((await row(res.reference)).state,'confirmed');assert.equal(a.status,'scheduled');assert.equal(a.amount_cents,25000);assert.equal(a.stripe_payment_intent_id,null);assert.equal(a.stripe_payment_method_id,'pm_Fixture');
  const payment=(await db.query('SELECT amount_cents FROM defstar.payments WHERE reservation_id=$1',[record.id])).rows[0];
  assert.equal(payment.amount_cents,res.amountCents);assert.equal(authCreates,0);
@@ -102,7 +110,10 @@ test('short issuer window is flagged, no duplicate authorization or automatic ca
 });
 test('live webhook cannot confirm an amount or tax mismatch',async()=>{
  const req=request(18),res=await checkout.start(req),record=await row(res.reference);
- const session=sessions.get(record.session_id);session.amount_total++;
+ const session=sessions.get(record.session_id);session.total_details.amount_tax=1;
+ await assert.rejects(checkout.status(req.attemptKey),/could not be verified/);session.total_details.amount_tax=0;
+ session.metadata.erie_lodging_tax_cents='0';await assert.rejects(checkout.status(req.attemptKey),/could not be verified/);session.metadata.erie_lodging_tax_cents=String(record.tax_snapshot.items[0].cents);
+ session.amount_total++;
  assert.equal((await row(res.reference)).state,'held');
  await assert.rejects(checkout.status(req.attemptKey),/could not be verified/);
  assert.equal((await row(res.reference)).state,'held');

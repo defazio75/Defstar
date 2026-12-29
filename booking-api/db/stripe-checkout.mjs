@@ -1,5 +1,6 @@
 import {createHmac} from 'node:crypto';
 import {createCheckoutEngine,CheckoutError} from './checkout.mjs';
+import {isManualTaxSnapshot,validateLiveTax} from '../live-tax-contract.mjs';
 
 const fail=(code,message)=>{throw new CheckoutError(code,message);};
 const idOf=x=>typeof x==='string'?x:x?.id;
@@ -39,12 +40,26 @@ export function createStripeCheckout({pool,load,env,stripe,frontendOrigin,mode='
         out.customer_creation='always';out['payment_intent_data[setup_future_usage]']='off_session';
       }
     }
-    const items=[[row.name+' — lodging (after discounts)',row.lodging_cents-row.discount_cents,'lodging'],['Cleaning fee',row.cleaning_cents,'cleaning'],['Pet fee',row.pet_fee_cents,'pet']].filter(x=>x[1]>0);
-    items.forEach(([name,amount,kind],i)=>{Object.assign(out,{
+    const items=[[row.name+' — lodging (after discounts)',row.lodging_cents-row.discount_cents],['Cleaning fee',row.cleaning_cents],['Pet fee',row.pet_fee_cents]];
+    if(live){
+      // Only the new persisted manual tax snapshot may create a new live session.
+      const snapshot=validateLiveTax(row.tax_snapshot,{slug:row.property_slug,start:row.check_in,end:row.check_out,price:{lodgingSubtotal:row.lodging_cents,discount:row.discount_cents,cleaningFeeCents:row.cleaning_cents,petFeeCents:row.pet_fee_cents,totalBeforeTaxes:row.pre_tax_total_cents}});
+      if(snapshot.taxCents!==row.tax_cents||row.pre_tax_total_cents+snapshot.taxCents!==row.amount_cents)fail('PAYMENT_MISMATCH','Tax or payment amount could not be verified.');
+      for(const [i,item] of snapshot.items.entries()){
+        items.push([item.name+' ('+item.percentage+'%)',item.cents]);
+        const key=i===0?'erie_lodging_tax_cents':'huron_lodging_tax_cents';
+        out[`metadata[${key}]`]=String(item.cents);
+        out[`payment_intent_data[metadata][${key}]`]=String(item.cents);
+      }
+      out['metadata[defstar_tax_mode]']=snapshot.mode;
+      out['payment_intent_data[metadata][defstar_tax_mode]']=snapshot.mode;
+    }
+    const payableItems=items.filter(x=>x[1]>0);
+    payableItems.forEach(([name,amount],i)=>{Object.assign(out,{
       [`line_items[${i}][price_data][currency]`]:'usd',
       [`line_items[${i}][price_data][product_data][name]`]:live?name:'TEST ONLY — '+name,
       [`line_items[${i}][price_data][unit_amount]`]:String(amount),
-      [`line_items[${i}][quantity]`]:'1'});if(live){out[`line_items[${i}][price_data][tax_behavior]`]='exclusive';row.tax_snapshot.rates[kind].forEach((id,j)=>{out[`line_items[${i}][tax_rates][${j}]`]=id;});}});
+      [`line_items[${i}][quantity]`]:'1'});});
     return out;
   }
   // Stripe is the source of payment truth; never use a browser redirect to confirm.
@@ -54,7 +69,19 @@ export function createStripeCheckout({pool,load,env,stripe,frontendOrigin,mode='
       session.client_reference_id!==row.reference||session.metadata?.defstar_reference!==row.reference||
       session.metadata?.defstar_mode!==mode||(row.session_id&&row.session_id!==session.id))
       fail('PAYMENT_MISMATCH',mode==='test'?'Test payment could not be verified.':'Payment could not be verified.');
-    if(live&&(row.provider_mode!==mode||session.amount_subtotal!==row.pre_tax_total_cents||session.total_details?.amount_tax!==row.tax_cents))fail('PAYMENT_MISMATCH','Tax or payment amount could not be verified.');
+    if(live){
+      // DefStar's manual taxes are ordinary line items, so Stripe's own tax
+      // amount must be zero and its subtotal includes both local taxes. Legacy
+      // sessions (if any) keep their original verification contract.
+      const manual=isManualTaxSnapshot(row.tax_snapshot);
+      const legacy=!row.tax_snapshot?.mode&&row.tax_snapshot?.rates&&row.tax_snapshot.taxCents===row.tax_cents;
+      if(!manual&&!legacy)fail('PAYMENT_MISMATCH','Unknown tax snapshot.');
+      if(manual&&(row.tax_snapshot.taxCents!==row.tax_cents||row.pre_tax_total_cents+row.tax_cents!==row.amount_cents||
+        session.metadata?.defstar_tax_mode!==row.tax_snapshot.mode||
+        session.metadata?.erie_lodging_tax_cents!==String(row.tax_snapshot.items?.[0]?.cents)||
+        session.metadata?.huron_lodging_tax_cents!==String(row.tax_snapshot.items?.[1]?.cents)))fail('PAYMENT_MISMATCH','Tax or payment amount could not be verified.');
+      if(row.provider_mode!==mode||session.amount_subtotal!==(manual?row.amount_cents:row.pre_tax_total_cents)||session.total_details?.amount_tax!==(manual?0:row.tax_cents))fail('PAYMENT_MISMATCH','Tax or payment amount could not be verified.');
+    }
   }
   async function apply(session){
     const ref=session?.metadata?.defstar_reference;

@@ -333,7 +333,7 @@ once the handler is deployed. Subscribe to:
 The raw-body signature, timestamp and live mode are verified before processing.
 The handler retrieves Stripe's canonical Checkout Session and PaymentIntent,
 matches the local reference, currency, full tax-inclusive amount, subtotal,
-tax, provider mode and payment status, and writes the successful rental payment
+manual tax metadata, provider mode and payment status, and writes the successful rental payment
 plus reservation confirmation atomically. Delivery retries are idempotent;
 unresolved or delayed payments keep nights blocked rather than risk selling
 them twice. Unknown creation responses outside the safe retry window require
@@ -376,10 +376,10 @@ reconciliation and alerts must remain available during any outage.
 
 ### Remaining release gates
 
-The live Checkout core consumes a verified location-specific tax quote with
-exclusive Stripe tax-rate IDs and a reviewed tax-inclusive amount; it never
-defaults tax to zero. The actual lodging-tax solution is deferred (no rates
-assumed or set). It also requires a verified card-compatible payment-method
+The live Checkout core consumes a verified, DefStar-calculated lodging tax
+breakdown and reviewed tax-inclusive amount; it never defaults to zero tax.
+The operator elected to remit the taxes manually rather than use Stripe Tax.
+The fee treatment and applicable tax obligations still require verification. It also requires a verified card-compatible payment-method
 configuration, guest/session authentication, frontend consent and full-price
 review, durable scheduler, secure live keys, signed event destination,
 confirmation email delivery, refund/incident/admin workflows and actual
@@ -404,25 +404,30 @@ https://codelibrary.amlegal.com/codes/huron/latest/huron_oh/0-0-0-3685 .
 Stays of 30 nights or more are not covered by this calculation and require
 manual review.
 
-Create exclusive manual Stripe tax rates (not automatic customer-address tax)
-named **Erie County Lodging Tax** (4%) and **Huron Lodging Tax** (3%), then set
-their non-secret IDs in the backend:
-- `STRIPE_LIVE_ERIE_LODGING_TAX_RATE_ID`: `txr_...` for Erie County.
-- `STRIPE_LIVE_HURON_LODGING_TAX_RATE_ID`: `txr_...` for Huron.
-- Restricted application key: allow **Tax Rates: Read**, not Write.
-- `DEFSTAR_LODGING_TAX_POLICY_VERIFIED`: leave false/unset until fee exclusions
-  and any other applicable tax obligations are confirmed.
+The operator elected manual tax collection and remittance on December 29, 2026.
+DefStar calculates the two tax amounts, itemizes them on the booking review,
+and creates two ordinary, separately labelled Checkout line items for positive
+amounts. Stripe processes the full payment; Stripe Tax is disabled on these
+sessions. No `txr_` IDs, Stripe Tax registration, or Tax Rates permission is
+required for this architecture. The application must not enable automatic
+Stripe Tax in addition to these line items.
 
-The read-only preflight checks both distinct IDs, active live objects, exact
-percentages and names, exclusive tax behavior, and matching country/state if
-present. It reports sanitized readiness; missing/invalid or inaccessible
-rates never enable a tax quote or deactivate the already-connected webhook.
-The calculator rounds each jurisdiction once against the discounted lodging
-line in integer cents. A valid policy and verified rates provide a backend
-quote function, but it is deliberately not connected to payment creation until
-the card configuration, guest verification, quote/consent UI and other release
-gates are satisfied. Verify rounding and the final Stripe tax total in the
-sandbox; no real charge or hold is created by this preflight.
+The versioned `defstar_manual_lodging_v1` tax snapshot holds the separate tax
+amounts in integer cents and is saved alongside the Stripe Checkout row. The
+reservation stores the total tax; session and PaymentIntent metadata carry
+county and city amounts for reconciliation. Stripe's native tax fields will
+show zero because those amounts are ordinary line items, not Stripe tax-rate
+objects. Use DefStar's ledger and reconciliation records, not Stripe Tax
+reports, for manual quarterly remittance. A quarterly report and refund
+adjustment workflow remain to be developed before operational launch.
+
+The calculator rounds each jurisdiction once against discounted lodging.
+`DEFSTAR_LODGING_TAX_POLICY_VERIFIED` remains false/unset until fee exclusions
+and other applicable obligations are confirmed. A verified policy exposes the
+backend quote function but the public checkout start remains disabled until
+the other release gates are satisfied. Verify Stripe's tax-inclusive full
+amount in the sandbox. No live payment or authorization is created by this
+configuration.
 
 ### Direct booking payment-review screen
 
