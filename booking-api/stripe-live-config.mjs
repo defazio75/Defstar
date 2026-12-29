@@ -20,8 +20,21 @@ export async function verifyLiveStripeConnection(env=process.env,{fetcher=fetch}
   const config=liveStripeConfig(env);
   if(!config)return {configured:false,connected:false,checkoutEnabled:false};
   const stripe=stripeClient(config.secret,{fetcher,mode:'live',readOnly:true});
-  const account=await stripe.account();
+  let account;
+  try{account=await stripe.account();}
+  catch(error){
+    // Restricted Accounts v2 permission may not authorize GET /v1/account.
+    // Never fall back on an invalid key, mode error or mismatched v1 identity.
+    if(![403,404].includes(error.stripeStatus))throw error;
+    const v2=await stripe.accountV2(config.accountId);
+    if(v2.object!=='v2.core.account'||v2.id!==config.accountId||v2.livemode!==true||v2.closed===true)throw Error('Target Stripe account could not be verified');
+    const caps=v2.configuration?.merchant?.capabilities;
+    return {configured:true,connected:true,checkoutEnabled:false,directAccountVerified:false,
+      chargesEnabled:caps?.card_payments?.status?caps.card_payments.status==='active':null,
+      payoutsEnabled:caps?.stripe_balance?.payouts?.status?caps.stripe_balance.payouts.status==='active':null,
+      webhookConfigured:config.webhookConfigured};
+  }
   if(account.object!=='account'||account.id!==config.accountId)throw Error('Stripe key belongs to the wrong account');
-  return {configured:true,connected:true,checkoutEnabled:false,chargesEnabled:account.charges_enabled===true,
+  return {configured:true,connected:true,checkoutEnabled:false,directAccountVerified:true,chargesEnabled:account.charges_enabled===true,
     payoutsEnabled:account.payouts_enabled===true,webhookConfigured:config.webhookConfigured};
 }

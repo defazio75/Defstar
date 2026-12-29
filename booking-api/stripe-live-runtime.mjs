@@ -12,9 +12,12 @@ export async function prepareLiveRuntime({pool,load,env=process.env,fetcher=fetc
   if(!config)return null;
   const preflight=await verifyLiveStripeConnection(env,{fetcher});
   if(!preflight.connected||!config.webhookConfigured||!env.CHECKOUT_DIGEST_SECRET||env.CHECKOUT_DIGEST_SECRET.length<32)return {preflight,routes:null};
-  const stripe=stripeClient(config.secret,{fetcher,mode:'live',readOnly:!config.securityEnabled,allowLiveMutations:config.securityEnabled});
+  // A targeted v2 read alone doesn't establish that the key owns the direct merchant account.
+  // It suffices for webhook setup and read-only operations, never for money mutations.
+  const securityEnabled=config.securityEnabled&&preflight.directAccountVerified===true;
+  const stripe=stripeClient(config.secret,{fetcher,mode:'live',readOnly:!securityEnabled,allowLiveMutations:securityEnabled});
   const checkout=createStripeCheckout({pool,load,env,stripe,frontendOrigin:'https://defstarmanagement.com',mode:'live'});
   const security=createSecurityWorker({pool,stripe,mode:'live',extendedAuthorization:env.STRIPE_LIVE_EXTENDED_AUTH_VERIFIED==='true'});
   const routes=liveRoutes({checkout,security,webhookSecret:env.STRIPE_LIVE_WEBHOOK_SECRET});
-  return {preflight,routes,reconcile:async()=>{await checkout.reconcile();if(config.securityEnabled)await security.run();}};
+  return {preflight,routes,reconcile:async()=>{await checkout.reconcile();if(securityEnabled)await security.run();}};
 }

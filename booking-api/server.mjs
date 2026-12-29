@@ -67,7 +67,7 @@ if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
        liveRuntime=await prepareLiveRuntime({pool,load});
        if(liveRuntime)console.log('DefStar Stripe live preflight:',JSON.stringify(liveRuntime.preflight));
        if(liveRuntime?.reconcile)reconcileTimer=setInterval(async()=>{if(reconciling)return;reconciling=true;try{await liveRuntime.reconcile();}catch{console.error('Live reconciliation unavailable');}finally{reconciling=false;}},60000);
-     }catch{console.error('DefStar Stripe live preflight failed; checkout remains disabled.');}
+     }catch(error){const status=Number.isInteger(error?.stripeStatus)?error.stripeStatus:'unavailable';console.error('DefStar Stripe live preflight failed; checkout remains disabled. HTTP status:',status);}
    }catch{
      console.error('DefStar reservation database unavailable; public availability is unverified.');
      if(!stopping)retryTimer=setTimeout(initialize,30000);

@@ -5,13 +5,13 @@ export function stripeClient(secret,{fetcher=fetch,mode='test',readOnly=false,al
   if(!['test','live'].includes(mode))throw Error('Invalid Stripe mode');
   if(mode==='live'&&((!readOnly&&!allowLiveMutations)||!/^rk_live_[A-Za-z0-9]+$/.test(secret||'')))throw Error('Live Stripe access requires a restricted key and explicit mode permission');
   if(mode==='test'&&!/^(sk|rk)_test_/.test(secret||''))throw Error('A Stripe test-mode server key is required');
-  async function request(method,path,params,idempotencyKey){
+  async function request(method,path,params,idempotencyKey,api='v1'){
     if(readOnly&&method!=='GET')throw Error('Stripe mutations are disabled');
     const headers={Authorization:'Bearer '+secret,'Stripe-Version':'2026-12-16.endive'};
     if(params)headers['Content-Type']='application/x-www-form-urlencoded';
     if(idempotencyKey)headers['Idempotency-Key']=idempotencyKey;
-    const response=await fetcher('https://api.stripe.com/v1'+path,{method,headers,body:params?new URLSearchParams(params):undefined,signal:AbortSignal.timeout(15000)});
-    if(!response.ok)throw Error('Stripe request failed');
+    const response=await fetcher('https://api.stripe.com/'+api+path,{method,headers,body:params?new URLSearchParams(params):undefined,signal:AbortSignal.timeout(15000)});
+    if(!response.ok){const e=Error('Stripe request failed');e.stripeStatus=response.status;throw e;}
     const result=await response.json();
     // Account objects do not necessarily expose a livemode field. For
     // account preflight, match the expected account ID in the caller.
@@ -26,7 +26,10 @@ export function stripeClient(secret,{fetcher=fetch,mode='test',readOnly=false,al
     if(typeof id!=='string'||!/^pi_[A-Za-z0-9]+$/.test(id))throw Error('Invalid PaymentIntent ID');
     return '/payment_intents/'+id;
   };
-  return {account:()=>request('GET','/account'),create:(params,key)=>request('POST','/checkout/sessions',params,key),
+  return {account:()=>request('GET','/account'),accountV2:id=>{
+      if(!/^acct_[A-Za-z0-9]+$/.test(id||''))throw Error('Invalid account ID');
+      return request('GET','/core/accounts/'+id+'?include[0]=configuration.merchant',null,null,'v2');
+    },create:(params,key)=>request('POST','/checkout/sessions',params,key),
     retrieve:id=>request('GET',sessionPath(id)),
     expire:id=>request('POST',sessionPath(id)+'/expire',{}),
     createIntent:(params,key)=>request('POST','/payment_intents',params,key),

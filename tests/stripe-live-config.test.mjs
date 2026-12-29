@@ -17,7 +17,7 @@ test('the read-only connection matches the intended account and reports readines
    calls++;assert.equal(url,'https://api.stripe.com/v1/account');assert.equal(request.method,'GET');
    return Response.json({object:'account',id:'acct_Fixture',charges_enabled:true,payouts_enabled:false});
  }});
- assert.deepEqual(result,{configured:true,connected:true,checkoutEnabled:false,chargesEnabled:true,payoutsEnabled:false,webhookConfigured:false});
+ assert.deepEqual(result,{configured:true,connected:true,checkoutEnabled:false,directAccountVerified:true,chargesEnabled:true,payoutsEnabled:false,webhookConfigured:false});
  assert.equal(calls,1);assert.ok(!JSON.stringify(result).includes(key));
  await assert.rejects(verifyLiveStripeConnection(env,{fetcher:async()=>Response.json({object:'account',id:'acct_Other'})}),/wrong account/);
 });
@@ -26,4 +26,20 @@ test('live preflight cannot create, expire, or retrieve a test session',async()=
  await assert.rejects(stripe.create({},'never'),/mutations are disabled/);
  await assert.rejects(stripe.expire('cs_live_Fixture'),/mutations are disabled/);
  assert.throws(()=>stripe.retrieve('cs_test_Fixture'),/Invalid Stripe session mode/);
+});
+
+test('Accounts v2 restricted-read fallback verifies the configured target but not direct merchant ownership',async()=>{
+ const seen=[];
+ const result=await verifyLiveStripeConnection(env,{fetcher:async(url,request)=>{
+   seen.push(url);assert.equal(request.method,'GET');
+   if(url.endsWith('/v1/account'))return new Response(null,{status:403});
+   return Response.json({object:'v2.core.account',id:'acct_Fixture',livemode:true,closed:false,configuration:{merchant:{capabilities:{card_payments:{status:'active'},stripe_balance:{payouts:{status:'active'}}}}}});
+ }});
+ assert.deepEqual(result,{configured:true,connected:true,checkoutEnabled:false,directAccountVerified:false,chargesEnabled:true,payoutsEnabled:true,webhookConfigured:false});
+ assert.equal(seen.length,2);assert.match(seen[1],/v2\/core\/accounts\/acct_Fixture/);
+});
+test('invalid credentials never fall back to v2, nor can a test-mode account pass v2',async()=>{
+ let calls=0;
+ await assert.rejects(verifyLiveStripeConnection(env,{fetcher:async()=>{calls++;return new Response(null,{status:401});}}),e=>e.stripeStatus===401);assert.equal(calls,1);
+ await assert.rejects(verifyLiveStripeConnection(env,{fetcher:async url=>url.endsWith('/v1/account')?new Response(null,{status:403}):Response.json({object:'v2.core.account',id:'acct_Fixture',livemode:false})}),/Unexpected Stripe payment mode/);
 });
