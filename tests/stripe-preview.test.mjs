@@ -20,6 +20,7 @@ test('test client rejects live secrets and prevents non-test Stripe sessions',as
  const stripe=stripeClient('sk_test_fixture',{fetcher:async(url,request)=>{seen={url,request};return new Response(JSON.stringify({livemode:false,id:'cs_test_Fixture'}),{status:200});}});
  await stripe.create({mode:'payment'},'stable-id-key');
  assert.equal(seen.url,'https://api.stripe.com/v1/checkout/sessions');
+ assert.equal(seen.request.headers['Stripe-Context'],undefined);
  assert.equal(seen.request.headers['Idempotency-Key'],'stable-id-key');assert.equal(seen.request.body.get('mode'),'payment');
  assert.throws(()=>stripe.retrieve('cs_live_fixture'));
  const unexpected=stripeClient('sk_test_fixture',{fetcher:async()=>new Response(JSON.stringify({livemode:true}),{status:200})});

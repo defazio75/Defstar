@@ -14,7 +14,7 @@ test('production key preflight is off by default and requires restricted live cr
 test('the read-only connection matches the intended account and reports readiness without exposing secrets',async()=>{
  let calls=0;
  const result=await verifyLiveStripeConnection(env,{fetcher:async(url,request)=>{
-   calls++;assert.equal(url,'https://api.stripe.com/v1/account');assert.equal(request.method,'GET');
+   calls++;assert.equal(url,'https://api.stripe.com/v1/account');assert.equal(request.method,'GET');assert.equal(request.headers['Stripe-Context'],env.STRIPE_LIVE_ACCOUNT_ID);
    return Response.json({object:'account',id:'acct_Fixture',charges_enabled:true,payouts_enabled:false});
  }});
  assert.deepEqual(result,{configured:true,connected:true,checkoutEnabled:false,directAccountVerified:true,chargesEnabled:true,payoutsEnabled:false,webhookConfigured:false});
@@ -22,16 +22,18 @@ test('the read-only connection matches the intended account and reports readines
  await assert.rejects(verifyLiveStripeConnection(env,{fetcher:async()=>Response.json({object:'account',id:'acct_Other'})}),/wrong account/);
 });
 test('live preflight cannot create, expire, or retrieve a test session',async()=>{
- const stripe=stripeClient(key,{mode:'live',readOnly:true,fetcher:async()=>{throw Error('unexpected network call')}});
+ const stripe=stripeClient(key,{mode:'live',accountContext:'acct_Fixture',readOnly:true,fetcher:async()=>{throw Error('unexpected network call')}});
  await assert.rejects(stripe.create({},'never'),/mutations are disabled/);
  await assert.rejects(stripe.expire('cs_live_Fixture'),/mutations are disabled/);
  assert.throws(()=>stripe.retrieve('cs_test_Fixture'),/Invalid Stripe session mode/);
+ assert.throws(()=>stripe.accountV2('acct_Other'),/account context mismatch/);
+ assert.throws(()=>stripeClient(key,{mode:'live',readOnly:true}),/account context/);
 });
 
 test('Accounts v2 restricted-read fallback verifies the configured target but not direct merchant ownership',async()=>{
  const seen=[];
  const result=await verifyLiveStripeConnection(env,{fetcher:async(url,request)=>{
-   seen.push(url);assert.equal(request.method,'GET');
+   seen.push(url);assert.equal(request.method,'GET');assert.equal(request.headers['Stripe-Context'],env.STRIPE_LIVE_ACCOUNT_ID);
    if(url.endsWith('/v1/account'))return new Response(null,{status:403});
    return Response.json({object:'v2.core.account',id:'acct_Fixture',livemode:true,closed:false,configuration:{merchant:{capabilities:{card_payments:{status:'active'},stripe_balance:{payouts:{status:'active'}}}}}});
  }});

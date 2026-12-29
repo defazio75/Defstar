@@ -19,7 +19,7 @@ export function liveStripeConfig(env=process.env){
 export async function verifyLiveStripeConnection(env=process.env,{fetcher=fetch}={}){
   const config=liveStripeConfig(env);
   if(!config)return {configured:false,connected:false,checkoutEnabled:false};
-  const stripe=stripeClient(config.secret,{fetcher,mode:'live',readOnly:true});
+  const stripe=stripeClient(config.secret,{fetcher,mode:'live',accountContext:config.accountId,readOnly:true});
   let account;
   try{account=await stripe.account();}
   catch(error){

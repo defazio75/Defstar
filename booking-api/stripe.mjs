@@ -1,13 +1,16 @@
 import {createHmac,timingSafeEqual} from 'node:crypto';
 
 // Fixed Stripe endpoint; test checkout is unchanged. Live use is read-only until release. No secret is sent to the browser.
-export function stripeClient(secret,{fetcher=fetch,mode='test',readOnly=false,allowLiveMutations=false}={}) {
+export function stripeClient(secret,{fetcher=fetch,mode='test',readOnly=false,allowLiveMutations=false,accountContext}={}) {
   if(!['test','live'].includes(mode))throw Error('Invalid Stripe mode');
   if(mode==='live'&&((!readOnly&&!allowLiveMutations)||!/^rk_live_[A-Za-z0-9]+$/.test(secret||'')))throw Error('Live Stripe access requires a restricted key and explicit mode permission');
   if(mode==='test'&&!/^(sk|rk)_test_/.test(secret||''))throw Error('A Stripe test-mode server key is required');
+  if(mode==='live'&&!/^acct_[A-Za-z0-9]+$/.test(accountContext||''))throw Error('Live Stripe access requires the intended account context');
+  if(mode==='test'&&accountContext!==undefined)throw Error('Account context is restricted to the live Stripe client');
   async function request(method,path,params,idempotencyKey,api='v1'){
     if(readOnly&&method!=='GET')throw Error('Stripe mutations are disabled');
     const headers={Authorization:'Bearer '+secret,'Stripe-Version':'2026-12-16.endive'};
+    if(mode==='live')headers['Stripe-Context']=accountContext;
     if(params)headers['Content-Type']='application/x-www-form-urlencoded';
     if(idempotencyKey)headers['Idempotency-Key']=idempotencyKey;
     const response=await fetcher('https://api.stripe.com/'+api+path,{method,headers,body:params?new URLSearchParams(params):undefined,signal:AbortSignal.timeout(15000)});
@@ -28,6 +31,7 @@ export function stripeClient(secret,{fetcher=fetch,mode='test',readOnly=false,al
   };
   return {account:()=>request('GET','/account'),accountV2:id=>{
       if(!/^acct_[A-Za-z0-9]+$/.test(id||''))throw Error('Invalid account ID');
+      if(mode==='live'&&id!==accountContext)throw Error('Stripe account context mismatch');
       return request('GET','/core/accounts/'+id+'?include[0]=configuration.merchant',null,null,'v2');
     },create:(params,key)=>request('POST','/checkout/sessions',params,key),
     retrieve:id=>request('GET',sessionPath(id)),

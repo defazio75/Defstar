@@ -24,8 +24,9 @@ test('live webhook verifies live signature, rejects test events and never starts
 test('live mutation is explicitly gated and cannot expose a capture operation',async()=>{
  assert.throws(()=>liveStripeConfig({STRIPE_LIVE_SECRET_KEY:key,STRIPE_LIVE_ACCOUNT_ID:'acct_Fixture',STRIPE_LIVE_SECURITY_ENABLED:'true'}),/scheduler|scheduling|approval/i);
  const calls=[];
- const stripe=stripeClient(key,{mode:'live',allowLiveMutations:true,fetcher:async(url,req)=>{calls.push({url,req});return Response.json({livemode:true,id:'pi_Fixture'});}});
+ const stripe=stripeClient(key,{mode:'live',accountContext:'acct_Fixture',allowLiveMutations:true,fetcher:async(url,req)=>{calls.push({url,req});return Response.json({livemode:true,id:'pi_Fixture'});}});
  await stripe.createIntent({amount:'25000',capture_method:'manual'},'fixture');await stripe.cancelIntent('pi_Fixture','cancel');
+ assert.ok(calls.every(call=>call.req.headers['Stripe-Context']==='acct_Fixture'));
  assert.equal(calls[0].req.body.get('capture_method'),'manual');assert.match(calls[1].url,/\/cancel$/);
  assert.equal(stripe.captureIntent,undefined);
 });
