@@ -67,6 +67,13 @@ if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
    }
  }
  initialize();
+ // An optional server-only preflight verifies the production key without
+ // enabling a checkout route or making any Stripe mutation. Never log secrets.
+ if(process.env.STRIPE_LIVE_SECRET_KEY || process.env.STRIPE_LIVE_ACCOUNT_ID || process.env.STRIPE_LIVE_CHECKOUT_ENABLED==='true'){
+   import('./stripe-live-config.mjs').then(({verifyLiveStripeConnection})=>verifyLiveStripeConnection())
+     .then(result=>console.log('DefStar Stripe live preflight:',JSON.stringify(result)))
+     .catch(()=>console.error('DefStar Stripe live preflight failed; checkout remains disabled.'));
+ }
  process.on('SIGTERM',()=>{
    stopping=true;clearTimeout(retryTimer);
    server.close(async()=>{if(pool)await pool.end().catch(()=>{});process.exit(0);});

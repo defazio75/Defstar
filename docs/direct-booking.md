@@ -279,3 +279,39 @@ workflows; verify synchronization with Airbnb (and any other channels) rather
 than relying on stale iCal; verify actual limits, permits and legal agreement.
 No real charges, security authorizations, emails or inventory changes are
 enabled by this preview. A separate reviewed live release is required.
+
+## Production connection preflight (payment activation remains disabled)
+
+The live DefStar Stripe account and website are distinct from ChatGPT's Stripe
+connector. The existing booking API can verify a live, restricted key without
+creating Checkout Sessions, charges, refunds, or changing reservations. This
+preflight is optional; an absent or invalid key keeps the public inquiry flow
+available. A failure logs only a generic message. It is not a live payment test.
+
+After reviewing and deploying this feature branch's connection preflight to the
+existing `defstar-booking-api` service (no additional Render service required),
+configure only server-side values in the Render Dashboard:
+
+- `STRIPE_LIVE_ACCOUNT_ID`: the intended DefStar Management Stripe account ID.
+- `STRIPE_LIVE_SECRET_KEY`: a restricted live key created in that account, with
+  Account read permission for the preflight. Grant narrowly scoped Checkout
+  Sessions permissions at the payment implementation stage; do not use a
+  full-access secret. Never transmit the key through chat or GitHub.
+- `STRIPE_LIVE_CHECKOUT_ENABLED=false`: keep the activation switch off; the
+  preflight rejects an attempt to turn it on until live fulfillment is built.
+- `STRIPE_LIVE_WEBHOOK_SECRET`: do not set until the live signed webhook
+  destination is implemented and registered. Test and live secrets are distinct.
+
+The preflight verifies the returned account ID against the configured account,
+reports charges/payouts eligibility, and only accepts restricted live keys.
+Neither eligibility flag is a substitute for payment validation or webhook
+verification. It makes only a GET request to Stripe. The existing sandbox
+checkout remains separate and unchanged. No live payment route is installed.
+
+Production completion sequence: tax rates or Stripe Tax verified against each
+property's location; transparent tax-inclusive quote; live Checkout and signed
+webhook fulfillment; scheduled separate security authorization with explicit
+saved-payment consent and capture-window handling; refunds; confirmation emails;
+verified guest access and abuse controls; channel synchronization and admin
+reconciliation. Then test the complete flow in the existing Stripe sandbox
+using isolated inventory, and activate the live routes only after approval.

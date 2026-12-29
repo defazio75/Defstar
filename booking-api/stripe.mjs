@@ -1,23 +1,28 @@
 import {createHmac,timingSafeEqual} from 'node:crypto';
 
-// Test-only, fixed Stripe endpoint. No secret is ever sent to the browser.
-export function stripeClient(secret,{fetcher=fetch}={}) {
-  if(!/^(sk|rk)_test_/.test(secret||''))throw Error('A Stripe test-mode server key is required');
+// Fixed Stripe endpoint; test checkout is unchanged. Live use is read-only until release. No secret is sent to the browser.
+export function stripeClient(secret,{fetcher=fetch,mode='test',readOnly=false}={}) {
+  if(!['test','live'].includes(mode))throw Error('Invalid Stripe mode');
+  if(mode==='live'&&(!readOnly||!/^rk_live_[A-Za-z0-9]+$/.test(secret||'')))throw Error('Live Stripe access requires a restricted key and read-only mode');
+  if(mode==='test'&&!/^(sk|rk)_test_/.test(secret||''))throw Error('A Stripe test-mode server key is required');
   async function request(method,path,params,idempotencyKey){
+    if(readOnly&&method!=='GET')throw Error('Stripe mutations are disabled');
     const headers={Authorization:'Bearer '+secret,'Stripe-Version':'2026-12-16.endive'};
     if(params)headers['Content-Type']='application/x-www-form-urlencoded';
     if(idempotencyKey)headers['Idempotency-Key']=idempotencyKey;
     const response=await fetcher('https://api.stripe.com/v1'+path,{method,headers,body:params?new URLSearchParams(params):undefined,signal:AbortSignal.timeout(15000)});
     if(!response.ok)throw Error('Stripe request failed');
     const result=await response.json();
-    if(result.livemode!==false)throw Error('Unexpected Stripe payment mode');
+    // Account objects do not necessarily expose a livemode field. For
+    // account preflight, match the expected account ID in the caller.
+    if(path!=='/account'&&result.livemode!==(mode==='live'))throw Error('Unexpected Stripe payment mode');
     return result;
   }
   const sessionPath=id=>{
-    if(typeof id!=='string'||!/^cs_test_[A-Za-z0-9]+$/.test(id))throw Error('Invalid test session');
+    if(typeof id!=='string'||!new RegExp('^cs_'+mode+'_[A-Za-z0-9]+$').test(id))throw Error('Invalid Stripe session mode');
     return '/checkout/sessions/'+id;
   };
-  return {create:(params,key)=>request('POST','/checkout/sessions',params,key),
+  return {account:()=>request('GET','/account'),create:(params,key)=>request('POST','/checkout/sessions',params,key),
     retrieve:id=>request('GET',sessionPath(id)),
     expire:id=>request('POST',sessionPath(id)+'/expire',{})};
 }
