@@ -27,7 +27,8 @@ const stripe={
    if(keys.has(key))return {...sessions.get(keys.get(key))};
    const id='cs_live_Fixture'+(++count);
    const subtotal=Object.keys(params).filter(k=>k.endsWith('[unit_amount]')).reduce((a,k)=>a+Number(params[k]),0);
-   assert.equal(params.payment_method_configuration,'pmc_Fixture');assert.equal(params['allow_promotion_codes'],'false');
+   if(subtotal===100){assert.equal(params.payment_method_configuration,undefined);assert.equal(params['adaptive_pricing[enabled]'],'false');}
+   else assert.equal(params.payment_method_configuration,'pmc_Fixture');assert.equal(params['allow_promotion_codes'],'false');
    assert.equal(params['automatic_tax[enabled]'],'false');
    assert.ok(!Object.keys(params).some(k=>k.includes('[tax_rates]')));
    const values=Object.fromEntries(Object.keys(params).filter(k=>k.endsWith('[product_data][name]')).map(k=>[params[k],Number(params[k.replace('[product_data][name]','[unit_amount]')])]));
@@ -118,5 +119,28 @@ test('live webhook cannot confirm an amount or tax mismatch',async()=>{
  await assert.rejects(checkout.status(req.attemptKey),/could not be verified/);
  assert.equal((await row(res.reference)).state,'held');
  assert.equal((await db.query('SELECT count(*)::int n FROM defstar.payments WHERE reservation_id=$1',[record.id])).rows[0].n,0);
+});
+test('owner-only live test uses a single $1 payment, no authorization, and cannot be reused on another night',async()=>{
+ const code='OWNERTEST-'+'A'.repeat(32),ownerEnv={...env,STRIPE_LIVE_OWNER_TEST_ENABLED:'true',STRIPE_LIVE_OWNER_TEST_CODE:code,
+  STRIPE_LIVE_OWNER_TEST_EMAIL:'test@example.invalid',STRIPE_LIVE_OWNER_TEST_EXPIRES_AT:new Date(Date.now()+3600000).toISOString()};
+ const ownerCheckout=createStripeCheckout({pool,load:async()=>({ranges:[],time:Date.now()}),env:ownerEnv,stripe,mode:'live',taxQuote,
+   paymentConfiguration:'default_owner_test',ownerTestOnly:true,frontendOrigin:'https://example.invalid'});
+ const ownerReq=offset=>{
+  const cottage='nickel-plate-beach-cottage',start=day(offset),end=day(offset+1),guests=1,bringingPets=false;
+  const expectedPrice=reviewQuote({trip:{arrival:start,departure:end,guests,bringingPets,code},
+    quote:buildQuote({slug:cottage,property:properties[cottage],start,end,guests,bringingPets,code,today,calendar:{ranges:[]},env:ownerEnv}),today,capacity:6});
+  return {...request(22),slug:cottage,start,end,guests,bringingPets,code,expectedPrice,expectedTaxCents:7,securityConsent:null};
+ };
+ const req=ownerReq(30);await assert.rejects(ownerCheckout.start({...req,guestDetails:{...req.guestDetails,email:'other@example.invalid'}}),/owner email/);
+ await assert.rejects(ownerCheckout.start(request(32)),/Owner test code/);
+ const [a,b]=await Promise.allSettled([ownerCheckout.start(req),ownerCheckout.start(ownerReq(31))]);
+ assert.equal([a,b].filter(x=>x.status==='fulfilled').length,1);
+ const winner=a.status==='fulfilled'?a:b, result=winner.value;
+ assert.equal(result.amountCents,100);
+ const record=await complete(result.reference);
+ assert.equal(record.security_required_cents,0);assert.equal(record.cleaning_cents,0);
+ assert.equal(await auth(record.id),undefined);
+ assert.equal((await row(result.reference)).state,'confirmed');
+ await assert.rejects(ownerCheckout.start(ownerReq(33)),/already been used/);
 });
 test.after(async()=>db.close());

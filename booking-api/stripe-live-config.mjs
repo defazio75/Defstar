@@ -1,6 +1,7 @@
 // Production connection preflight. Deliberately read-only: checkout activation,
 // tax, security authorization and fulfillment are separate release gates.
 import {stripeClient} from './stripe.mjs';
+import {ownerTestConfig} from './owner-live-test.mjs';
 
 export function liveStripeConfig(env=process.env){
   const secret=env.STRIPE_LIVE_SECRET_KEY;
@@ -9,6 +10,9 @@ export function liveStripeConfig(env=process.env){
   if(env.STRIPE_LIVE_CHECKOUT_ENABLED==='true')throw Error('Live checkout requires verified taxes, public guest verification and release approval; payment activation is blocked');
   const privateCheckoutEnabled=env.STRIPE_LIVE_PRIVATE_CHECKOUT_ENABLED==='true';
   const securityEnabled=env.STRIPE_LIVE_SECURITY_ENABLED==='true';
+  const ownerTest=ownerTestConfig(env);
+  if(ownerTest&&(privateCheckoutEnabled||securityEnabled||!webhookSecret||!secret||!accountId||(env.CHECKOUT_DIGEST_SECRET||'').length<32))
+    throw Error('Owner smoke test must be isolated from general checkout and security mutations, with verified account and webhook configuration');
   if(privateCheckoutEnabled&&(!securityEnabled||env.STRIPE_LIVE_PRIVATE_RELEASE_APPROVED!=='true'||
     env.DEFSTAR_LODGING_TAX_POLICY_VERIFIED!=='true'||env.STRIPE_LIVE_PAYMENT_CONFIGURATION_VERIFIED!=='true'||
     !/^pmc_[A-Za-z0-9]+$/.test(env.STRIPE_LIVE_PAYMENT_CONFIGURATION||'')||
@@ -19,7 +23,7 @@ export function liveStripeConfig(env=process.env){
   if(!secret||!/^rk_live_[A-Za-z0-9]+$/.test(secret))throw Error('A restricted live Stripe key is required');
   if(!/^acct_[A-Za-z0-9]+$/.test(accountId||''))throw Error('The intended live Stripe account ID is required');
   if(webhookSecret&&!/^whsec_[A-Za-z0-9]+$/.test(webhookSecret))throw Error('Invalid live endpoint signing secret');
-  return {secret,accountId,webhookConfigured:Boolean(webhookSecret),securityEnabled,privateCheckoutEnabled};
+  return {secret,accountId,webhookConfigured:Boolean(webhookSecret),securityEnabled,privateCheckoutEnabled,ownerTest};
 }
 
 export async function verifyLiveStripeConnection(env=process.env,{fetcher=fetch}={}){

@@ -33,7 +33,7 @@ export default function BookingResult(){
       <h1>{test?'Test payment status':'Reservation payment status'}</h1>
       <p className={styles.dialogIntro}>{test?'This is a sandbox. No real charge or reservation is made. Returning from Stripe does not itself verify payment.':'Returning from Stripe does not by itself confirm a reservation. Check the verified payment status below.'}</p>
       {!attempt?<p>{test?'No test attempt was found in this browser tab.':'No checkout attempt was found in this browser tab. Contact DefStar if you need booking assistance.'}</p>:<form className={styles.bookingForm} onSubmit={e=>{e.preventDefault();check('status');}}>
-        <label>{test?'Test':'Operator'} access code<input type="password" autoComplete="off" required value={access} onChange={e=>setAccess(e.target.value)}/></label>
+        <label>{test?'Test':'Operator / owner test'} access code<input type="password" autoComplete="off" required value={access} onChange={e=>setAccess(e.target.value)}/></label>
         <button className={styles.primary} disabled={busy||!access.trim()} type="submit">{busy?'Checking Stripe…':'Check payment status'}</button>
         <button className={styles.textButton} disabled={busy||!access.trim()||result?.confirmed||result?.state==='expired'} type="button" onClick={()=>check('cancel')}>Cancel unpaid {test?'test ':''}checkout</button>
       </form>}

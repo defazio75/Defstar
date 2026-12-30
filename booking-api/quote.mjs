@@ -2,6 +2,7 @@ import { insideWindow, stayNights } from '../data/booking-dates.mjs';
 import { nightlyRate, propertyFees } from './rates.mjs';
 import { stayPrice } from '../data/booking-price.mjs';
 import { isBlocked } from './ical.mjs';
+import { ownerTestConfig,ownerTestEligible,ownerTestCodeMatches,OWNER_TEST_LODGING_CENTS } from './owner-live-test.mjs';
 // All promo validation is server-only; configure ordinary codes in PROMO_CODES_JSON.
 // Owner stays are a distinct reservation type and must never be authorized by a
 // reusable public coupon. OWNER_STAY_CODE is reserved until identity, durable
@@ -32,6 +33,15 @@ export function buildQuote({slug,property,start,end,guests,bringingPets=false,co
   const lineItems=dates.map(date=>({date,cents:nightlyRate(property,date)}));
   const pricingInputs={nightlyCents:lineItems.map(x=>x.cents),...propertyFees(property),bringingPets};
   const {lodgingSubtotal}=stayPrice(pricingInputs);
+  let ownerTest=null;
+  try{ownerTest=ownerTestConfig(env);}catch{/* Invalid pilot config must not change ordinary quotes. */}
+  if(ownerTestCodeMatches(ownerTest,code)){
+    if(ownerTestEligible(ownerTest,{slug,start,end,bringingPets,code})&&lodgingSubtotal>OWNER_TEST_LODGING_CENTS&&calendar){
+      return {lineItems,...stayPrice({...pricingInputs,cleaningFeeCents:0,petFeeCents:0,discount:lodgingSubtotal-OWNER_TEST_LODGING_CENTS}),
+        promotionStatus:'applied',ownerTest:true,bringingPets,taxesIncluded:false,availability:'calendar_open',canBook:false};
+    }
+    return {error:'This owner test code is only valid for one available cottage night without pets.'};
+  }
   const promo=lodgingSubtotal===null?{discount:0,status:code?'pricing_pending':'none'}:promotion(lodgingSubtotal,code,slug,dates.length,today,env);
   return {lineItems,...stayPrice({...pricingInputs,discount:promo.discount}),promotionStatus:promo.status,bringingPets,taxesIncluded:false,availability:calendar?'calendar_open':'unverified',canBook:false};
 }

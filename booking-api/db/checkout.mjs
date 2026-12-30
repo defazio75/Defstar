@@ -7,6 +7,7 @@ import { AGREEMENT_VERSION,ACCEPTANCE_LABEL,rentalAgreement } from '../../data/r
 import { validateLiveTax } from '../live-tax-contract.mjs';
 import { SECURITY_CONSENT_VERSION,SECURITY_CONSENT_TEXT } from '../security-consent.mjs';
 import { localAvailability,expireHolds } from './inventory.mjs';
+import {ownerTestConfig,ownerTestEligible,ownerTestCodeMatches,OWNER_TEST_CONFIGURATION} from '../owner-live-test.mjs';
 
 export const CHECKOUT_HOLD_MINUTES=15;
 export const STRIPE_HOLD_MINUTES=45;
@@ -51,11 +52,11 @@ function holdResponse(row,price) {
 // Internal engine only. No public mutation route, email, payment, or confirmation
 // is exposed in phase 3. Future caller must verify guest/session and abuse controls
 // before it can invoke this function; never accept a client-chosen source or price.
-export function createCheckoutEngine({pool,load,env=process.env,stripePreview=false,stripeMode=null,taxQuote=null,paymentConfiguration=null}={}) {
+export function createCheckoutEngine({pool,load,env=process.env,stripePreview=false,stripeMode=null,taxQuote=null,paymentConfiguration=null,ownerTestOnly=false}={}) {
   const mode=stripeMode||(stripePreview?'test':null);
   if(mode!==null&&!['test','live'].includes(mode))throw Error('Invalid checkout mode');
   const live=mode==='live';
-  if(live&&(typeof taxQuote!=='function'||!/^pmc_[A-Za-z0-9]+$/.test(paymentConfiguration||'')))throw Error('Live tax and payment configuration required');
+  if(live&&(typeof taxQuote!=='function'||!(ownerTestOnly?paymentConfiguration===OWNER_TEST_CONFIGURATION:/^pmc_[A-Za-z0-9]+$/.test(paymentConfiguration||''))))throw Error('Live tax and payment configuration required');
   const holdMinutes=mode?STRIPE_HOLD_MINUTES:CHECKOUT_HOLD_MINUTES;
   if(!pool||typeof load!=='function')throw Error('Checkout engine requires a database and calendar loader');
   const secret=env.CHECKOUT_DIGEST_SECRET;
@@ -63,6 +64,10 @@ export function createCheckoutEngine({pool,load,env=process.env,stripePreview=fa
     if(typeof secret!=='string'||secret.length<32)fail('NOT_CONFIGURED','Checkout is not available yet.');
     const n=normalize(input);
     const {property,slug,start,end,guests,bringingPets,code,details,expected,attemptKey}=n;
+    const owner=ownerTestConfig(env);
+    const ownerCode=ownerTestCodeMatches(owner,code);
+    if(ownerTestOnly&&(!ownerCode||details.email.toLowerCase()!==owner.email))fail('DISCOUNT_UNAVAILABLE','Owner test code and owner email are required.');
+    if(!ownerTestOnly&&ownerCode)fail('DISCOUNT_UNAVAILABLE','Owner test checkout is not available here.');
     const expectedTax=live?input.expectedTaxCents:null;
     const consent=live&&expected.securityAuthorizationCents===25000;
     if(live&&(!Number.isSafeInteger(expectedTax)||expectedTax<0))fail('PRICE_CHANGED','Review the complete tax-inclusive total.');
@@ -103,6 +108,9 @@ export function createCheckoutEngine({pool,load,env=process.env,stripePreview=fa
         if(retry.pre_tax_total_cents!==expected.totalBeforeTaxes||retry.security_required_cents!==expected.securityAuthorizationCents)fail('PRICE_CHANGED','Please review the current price.');
         await client.query('COMMIT');return holdResponse(retry,expected);
       }
+      // A single-use promotion is locked by the cottage property row. Retry
+      // of the original attempt above is permitted, a distinct attempt is not.
+      if(ownerTestOnly&&!ownerTestEligible(owner,{slug,start,end,bringingPets,code},now.getTime()))fail('DISCOUNT_UNAVAILABLE','Owner test code is expired or not valid for these dates.');
       const blocks=await localAvailability(client,slug,start,end);
       const quote=buildQuote({slug,property,start,end,guests,bringingPets,code,today,
         calendar:{ranges:[...calendar.ranges,...blocks]},env});
@@ -117,8 +125,18 @@ export function createCheckoutEngine({pool,load,env=process.env,stripePreview=fa
         if(tax.taxCents!==expectedTax)fail('PRICE_CHANGED','Taxes have changed. Please review the full price.');
       }
 
+      if(ownerTestOnly&&(!quote.ownerTest||price.securityAuthorizationCents!==0||price.cleaningFeeCents!==0||price.petFeeCents!==0||
+          price.totalBeforeTaxes!==93||tax?.taxCents!==7))fail('PRICE_CHANGED','Owner test must total exactly $1.00 with no card authorization.');
       let promotionId=null;
-      if(price.discount>0){
+      if(ownerTestOnly){
+        const rule=digest(secret,'owner-live-test',owner.code);
+        const {rows:[promo]}=await client.query(`INSERT INTO defstar.promotions(code_digest,label,kind,value,active,max_uses)
+          VALUES($1,'Private one-use live payment test','fixed',100,true,1)
+          ON CONFLICT(code_digest) DO UPDATE SET active=true RETURNING id`,[rule]);
+        const {rows:[used]}=await client.query('SELECT id FROM defstar.reservations WHERE promotion_id=$1 LIMIT 1',[promo.id]);
+        if(used)fail('DISCOUNT_UNAVAILABLE','This one-use owner test code has already been used.');
+        promotionId=promo.id;
+      }else if(price.discount>0){
         const promo=JSON.parse(env.PROMO_CODES_JSON||'{}')[code];
         // Store a keyed digest of the validated code and rule, not a plaintext
         // code. Revised rules create historical promotion identities.
@@ -161,7 +179,7 @@ export function createCheckoutEngine({pool,load,env=process.env,stripePreview=fa
          JSON.stringify({name:details.name,email:details.email,phone:details.phone,property:slug,start,end,guests,bringingPets,petDetails:details.petDetails,...(consent?{securityConsent:{version:SECURITY_CONSENT_VERSION,text:SECURITY_CONSENT_TEXT,accepted:true}}:{})})]);
       await client.query('INSERT INTO defstar.checkout_attempts(attempt_digest,request_digest,reservation_id) VALUES($1,$2,$3)',[key,fingerprint,reservation.id]);
       await client.query("INSERT INTO defstar.reservation_events(reservation_id,event_type,actor,details) VALUES($1,'checkout_hold_created','checkout',$2::jsonb)",
-        [reservation.id,JSON.stringify({agreementVersion:AGREEMENT_VERSION,holdMinutes,calendarSyncedAt:iso(calendar.time)})]);
+        [reservation.id,JSON.stringify({agreementVersion:AGREEMENT_VERSION,holdMinutes,calendarSyncedAt:iso(calendar.time),...(ownerTestOnly?{ownerLiveTest:true}: {})})]);
       await client.query('COMMIT');
       return holdResponse(reservation,price);
     }catch(e){

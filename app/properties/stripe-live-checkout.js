@@ -16,7 +16,9 @@ export async function liveCheckoutRequest(action,token,input){
   return result;
 }
 export default function StripeLiveCheckout({stay,trip,guestDetails,version,tax,securityConsent,securityRequired,availabilityId}){
-  const [ready,setReady]=useState(false);
+  const [mode,setMode]=useState('disabled');
+  const ownerTest=mode==='owner_test'&&tax?.totalCents===100&&!securityRequired&&/^OWNERTEST-[A-F0-9]{32,48}$/i.test(trip.code||'');
+  const ready=mode==='private'||ownerTest;
   const [token,setToken]=useState('');
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
@@ -24,11 +26,11 @@ export default function StripeLiveCheckout({stay,trip,guestDetails,version,tax,s
   useEffect(()=>{
     const controller=new AbortController();
     fetch(api+'/v1/stripe-live/availability',{cache:'no-store',signal:controller.signal})
-      .then(r=>r.ok?r.json():null).then(r=>{if(!controller.signal.aborted)setReady(r?.mode==='private');}).catch(()=>{});
+      .then(r=>r.ok?r.json():null).then(r=>{if(!controller.signal.aborted)setMode(r?.mode||'disabled');}).catch(()=>{});
     return ()=>controller.abort();
   },[]);
   async function pay(){
-    if(!ready||!tax||!token.trim()||securityRequired&&!securityConsent||inFlight.current)return;
+    if(!ready||!tax||!(ownerTest||token.trim())||securityRequired&&!securityConsent||inFlight.current)return;
     setError('');inFlight.current=true;setBusy(true);
     try{
       if(!attempt.current){
@@ -38,19 +40,20 @@ export default function StripeLiveCheckout({stay,trip,guestDetails,version,tax,s
       }
       const input=liveCheckoutInput({stay,trip,guestDetails,version,tax,attemptKey:attempt.current,
         securityConsent:{accepted:securityConsent,version:SECURITY_CONSENT_VERSION}});
-      const result=await liveCheckoutRequest('start',token.trim(),input);
+      const result=await liveCheckoutRequest('start',ownerTest?trip.code.trim().toUpperCase():token.trim(),input);
       if(result.amountCents!==tax.totalCents)throw Error('The payment total could not be verified. Check checkout status.');
       window.location.assign(result.checkoutUrl?secureCheckoutUrl(result.checkoutUrl):'/booking-result/');
     }catch(e){setError(e.message||'Unable to open secure checkout. Retry the same attempt.');}
     finally{setBusy(false);inFlight.current=false;}
   }
   return <>
-    {ready&&<div className={styles.bookingForm}>
+    {ownerTest&&<div className={styles.reviewNotice}><strong>Owner live payment test</strong><p>Stripe will collect exactly $1.00 and create a real reservation for your selected night. No security authorization is placed. Use your own card only.</p></div>}
+    {mode==='private'&&<div className={styles.bookingForm}>
       <div className={styles.reviewNotice}><strong>Private operator checkout</strong><p>This is the live Stripe account. Continue only with an authorized real reservation; submitting payment on Stripe will charge the booking total.</p></div>
       <label>Operator access code<input type="password" autoComplete="off" value={token} onChange={e=>setToken(e.target.value)} disabled={busy}/></label>
     </div>}
     {error&&<p className={styles.error} role="alert">{error} <a href="/booking-result/">Check checkout status</a></p>}
-    <button type="button" className={styles.primary} disabled={!ready||!tax||!token.trim()||securityRequired&&!securityConsent||busy} onClick={pay} aria-describedby={availabilityId}>{busy?'Opening secure checkout…':'Continue to secure payment'} <span aria-hidden="true">→</span></button>
+    <button type="button" className={styles.primary} disabled={!ready||!tax||!(ownerTest||token.trim())||securityRequired&&!securityConsent||busy} onClick={pay} aria-describedby={availabilityId}>{busy?'Opening secure checkout…':'Continue to secure payment'} <span aria-hidden="true">→</span></button>
     <p id={availabilityId} className={styles.finePrint}>{ready?'Stripe handles card details. Payment and availability are verified on the server before a reservation is confirmed.':<>Online payments are not active yet. No reservation, payment or security authorization has been made. For immediate booking assistance, call <a href={contact.phoneHref}>{contact.phoneDisplay}</a>.</>}</p>
   </>;
 }

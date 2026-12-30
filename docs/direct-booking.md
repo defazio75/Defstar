@@ -488,3 +488,32 @@ guest identity and abuse controls, verified inventory synchronization,
 confirmation email, operational refunds and reconciliation; the existing
 `STRIPE_LIVE_CHECKOUT_ENABLED=true` remains rejected. No live flags or secrets
 were changed in this code release.
+
+### One-use owner live $1 smoke test
+
+Owner requested a direct live payment instead of the separate sandbox. This
+is an isolated release option, not approval to open unrestricted public
+checkout. Enable only `STRIPE_LIVE_OWNER_TEST_ENABLED=true` with a random
+`STRIPE_LIVE_OWNER_TEST_CODE` (OWNERTEST- followed by 32–48 uppercase hex
+characters), `STRIPE_LIVE_OWNER_TEST_EMAIL` and an ISO timestamp
+`STRIPE_LIVE_OWNER_TEST_EXPIRES_AT`. Keep the regular live checkout and
+security authorization flags off. The code is server-only and is also the
+access credential for the live test's status page. It is never committed.
+The pilot can use the account-default Stripe payment configuration without
+saving a card, as the authorization is waived; the ordinary checkout still
+requires its own reviewed card-compatible configuration.
+
+The code grants one available cottage night, no pets, for the configured
+owner email only. It discounts nightly lodging to $0.93 and waives cleaning;
+the current 4% and 3% lodging-tax calculation adds $0.04 + $0.03, for exactly
+$1.00. This uses the existing entered tax estimates for the owner-only test,
+not a declaration that the general tax policy is verified. The transaction
+locks the property row and stores a one-use promotion identity before Stripe
+creation. Reuse on a different attempt is rejected even if the first attempt
+is abandoned; use status/reconciliation for the original attempt. The
+$250 authorization is not created, saved-card setup is not requested, and
+the original pricing for all regular bookings is unchanged. A confirmed test
+really occupies its selected night in the production database; arrange
+cancellation/release after testing if the stay is not desired. A $1 test does
+not verify authorization scheduling, refunds, actual guest verification,
+tax compliance, or all production payment methods.
