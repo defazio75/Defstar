@@ -497,8 +497,7 @@ checkout. Enable only `STRIPE_LIVE_OWNER_TEST_ENABLED=true` with a random
 `STRIPE_LIVE_OWNER_TEST_CODE` (OWNERTEST- followed by 32–48 uppercase hex
 characters), `STRIPE_LIVE_OWNER_TEST_EMAIL` and an ISO timestamp
 `STRIPE_LIVE_OWNER_TEST_EXPIRES_AT`. Keep the regular live checkout and
-security authorization flags off. The code is server-only and is also the
-access credential for the live test's status page. It is never committed.
+security authorization flags off. The code is server-only and authorizes the private live test start. It is never committed.
 The pilot can use the account-default Stripe payment configuration without
 saving a card, as the authorization is waived; the ordinary checkout still
 requires its own reviewed card-compatible configuration.
@@ -517,3 +516,28 @@ really occupies its selected night in the production database; arrange
 cancellation/release after testing if the stay is not desired. A $1 test does
 not verify authorization scheduling, refunds, actual guest verification,
 tax compliance, or all production payment methods.
+
+
+### Guest reservation confirmation
+
+After Stripe returns the browser to `/booking-result/`, the guest page
+automatically checks the reservation through the live `guest-result` route,
+using the 256-bit random checkout attempt capability stored in the original
+browser tab. The route checks authoritative server-side payment state, not
+the redirect itself, and returns confirmed booking details only for a
+matching attempt. The reference number alone cannot retrieve a booking.
+An unpaid checkout may be securely resumed or cancelled with that same
+capability; an already-paid booking cannot be cancelled through this route.
+
+The confirmation includes the property, dates, guests, payment and tax
+breakdown, security authorization requirement, arrival/departure times,
+accepted rental agreement and DefStar contact information, and can be
+printed. The tab retains the confirmation capability for refreshes but does
+not make it a public, guessable link or store it permanently. If the
+capability has been cleared or the guest returns on another device, the
+page directs them to DefStar rather than disclosing reservation details.
+
+Exact property addresses, private access instructions, and confirmation
+email delivery remain separate work. The page does not promise an email
+has been sent. Public checkout activation and security authorization
+configuration are unchanged by this release.

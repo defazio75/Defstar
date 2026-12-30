@@ -30,3 +30,17 @@ test('live mutation is explicitly gated and cannot expose a capture operation',a
  assert.equal(calls[0].req.body.get('capture_method'),'manual');assert.match(calls[1].url,/\/cancel$/);
  assert.equal(stripe.captureIntent,undefined);
 });
+
+test('guest result uses only a high-entropy attempt key even when new checkout is disabled',async()=>{
+ const key='a'.repeat(64);let count=0,starts=0;
+ const routes=liveRoutes({webhookSecret:secret,checkout:{guestResult:async(value,options)=>{count++;assert.equal(value,key);return {mode:'live',confirmed:true,cancelRequested:options.cancel};},start:async()=>starts++},security:{}});
+ const server=createServer({getLiveRoutes:()=>routes});await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ const api='http://127.0.0.1:'+server.address().port+'/v1/stripe-live/';
+ const request=(action,attemptKey)=>fetch(api+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({attemptKey})});
+ try{
+  assert.equal((await request('guest-result','DS-BOOKING-REFERENCE')).status,404);assert.equal(count,0);
+  assert.equal((await request('guest-result',key)).status,200);assert.equal(count,1);
+  const cancel=await request('guest-cancel',key);assert.equal((await cancel.json()).cancelRequested,true);
+  assert.equal((await request('start',key)).status,503);assert.equal(starts,0);
+ }finally{await new Promise(r=>server.close(r));}
+});

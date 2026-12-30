@@ -1,5 +1,6 @@
 // Browser helper. Never put Stripe or operator credentials in the build.
 export const liveAttemptStorage='defstar-stripe-live-attempt';
+export const liveConfirmationStorage='defstar-stripe-live-confirmation';
 export function liveCheckoutInput({stay,trip,guestDetails,version,tax,securityConsent,attemptKey}){
   if(!tax||!Number.isSafeInteger(tax.taxCents)||tax.taxCents<0)throw Error('Full tax-inclusive price is required.');
   if(trip.estimate.securityAuthorizationCents===25000&&!securityConsent?.accepted)throw Error('Please accept the separate security authorization terms.');

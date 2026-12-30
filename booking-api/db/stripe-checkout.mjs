@@ -14,7 +14,7 @@ export function createStripeCheckout({pool,load,env,stripe,frontendOrigin,mode='
   const engine=live&&!taxQuote?null:createCheckoutEngine({pool,load,env,stripeMode:mode,taxQuote,paymentConfiguration,ownerTestOnly});
   const tokenDigest=key=>createHmac('sha256',env.CHECKOUT_DIGEST_SECRET).update('attempt\0'+key).digest('hex');
   const select=`SELECT r.id,r.reference,r.property_slug,r.state AS reservation_state,
-    r.check_in::text,r.check_out::text,r.lodging_cents,r.discount_cents,r.cleaning_cents,r.pet_fee_cents,
+    r.check_in::text,r.check_out::text,r.guests,r.bringing_pets,r.lodging_cents,r.discount_cents,r.cleaning_cents,r.pet_fee_cents,
     r.security_required_cents,r.tax_cents,r.pre_tax_total_cents,g.email,p.name,s.state,s.session_id,s.amount_cents,s.expires_at,s.provider_mode,s.tax_snapshot,s.security_consent_at,s.payment_configuration
     FROM defstar.stripe_checkouts s JOIN defstar.reservations r ON r.id=s.reservation_id
     JOIN defstar.guests g ON g.id=r.guest_id JOIN defstar.properties p ON p.slug=r.property_slug`;
@@ -161,7 +161,7 @@ export function createStripeCheckout({pool,load,env,stripe,frontendOrigin,mode='
     if(url.protocol!=='https:'||url.hostname!=='checkout.stripe.com'||url.username||url.password)fail('PAYMENT_MISMATCH','Unexpected checkout destination.');
     return {...result,checkoutUrl:url.href};
   }
-  async function status(key,{cancel=false}={}){
+  async function status(key,{cancel=false,includeCheckoutUrl=false}={}){
     const row=await lookup(key);
     if(!row.session_id||row.state==='paid'||row.state==='expired')return response(row);
     let session=await stripe.retrieve(row.session_id);validate(session,row);
@@ -169,7 +169,32 @@ export function createStripeCheckout({pool,load,env,stripe,frontendOrigin,mode='
       try{await stripe.expire(row.session_id);}catch{/* Stripe may have completed concurrently; retrieve truth below. */}
       session=await stripe.retrieve(row.session_id);
     }
-    return await apply(session);
+    const result=await apply(session);
+    if(includeCheckoutUrl&&result?.state==='open'&&session.url){
+      const url=new URL(session.url);
+      if(url.protocol!=='https:'||url.hostname!=='checkout.stripe.com'||url.username||url.password||url.port)fail('PAYMENT_MISMATCH','Unexpected checkout destination.');
+      return {...result,checkoutUrl:url.href};
+    }
+    return result;
+  }
+  // The browser's random checkout-attempt capability identifies exactly one
+  // record. Never use a reservation reference or success query string as auth.
+  async function guestResult(key,{cancel=false}={}){
+    if(!live||typeof key!=='string'||! /^[a-f0-9]{64}$/.test(key))fail('NOT_FOUND','No matching checkout.');
+    const verified=await status(key,{cancel,includeCheckoutUrl:true});
+    const row=await lookup(key);
+    const result=response(row);
+    if(row.reservation_state==='cancelled')return {...result,state:'cancelled'};
+    if(!result.confirmed)return {...result,...(verified?.checkoutUrl&&result.state==='open'?{checkoutUrl:verified.checkoutUrl}:{})};
+    const {rows:[agreement]}=await pool.query('SELECT version,terms FROM defstar.reservation_agreements WHERE reservation_id=$1',[row.id]);
+    if(!agreement?.terms)fail('PAYMENT_MISMATCH','Reservation details could not be verified.');
+    return {...result,booking:{
+      propertySlug:row.property_slug,propertyName:row.name,checkIn:row.check_in,checkOut:row.check_out,
+      guests:row.guests,bringingPets:row.bringing_pets,
+      lodgingCents:row.lodging_cents,discountCents:row.discount_cents,cleaningCents:row.cleaning_cents,petFeeCents:row.pet_fee_cents,
+      taxCents:row.tax_cents,taxItems:isManualTaxSnapshot(row.tax_snapshot)?row.tax_snapshot.items:[],
+      securityAuthorizationCents:row.security_required_cents,agreementVersion:agreement.version,terms:agreement.terms
+    }};
   }
   async function webhook(event){
     if(!['checkout.session.completed','checkout.session.expired','checkout.session.async_payment_succeeded','checkout.session.async_payment_failed'].includes(event.type))return;
@@ -181,5 +206,5 @@ export function createStripeCheckout({pool,load,env,stripe,frontendOrigin,mode='
     const {rows}=await pool.query("SELECT session_id FROM defstar.stripe_checkouts WHERE state IN ('open','review') AND session_id IS NOT NULL AND provider_mode=$1 ORDER BY expires_at LIMIT 100",[mode]);
     for(const row of rows){try{await apply(await stripe.retrieve(row.session_id));}catch{console.error('Stripe session reconciliation failed');}}
   }
-  return {start,status,webhook,reconcile};
+  return {start,status,guestResult,webhook,reconcile};
 }

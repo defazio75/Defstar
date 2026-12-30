@@ -1,14 +1,14 @@
 "use client";
 import {useEffect,useRef,useState} from 'react';
-import {liveAttemptStorage,liveCheckoutInput,newAttempt,secureCheckoutUrl} from '../../data/stripe-live-checkout.mjs';
+import {liveAttemptStorage,liveConfirmationStorage,liveCheckoutInput,newAttempt,secureCheckoutUrl} from '../../data/stripe-live-checkout.mjs';
 import {SECURITY_CONSENT_VERSION} from '../../booking-api/security-consent.mjs';
 import {contact} from '../contact-details';
 import styles from './stays.module.css';
 
 const api=(process.env.NEXT_PUBLIC_BOOKING_API_URL||'https://defstar-booking-api.onrender.com').replace(/\/$/,'');
-export {liveAttemptStorage};
+export {liveAttemptStorage,liveConfirmationStorage};
 export async function liveCheckoutRequest(action,token,input){
-  const response=await fetch(api+'/v1/stripe-live/'+action,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
+  const response=await fetch(api+'/v1/stripe-live/'+action,{method:'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},
     body:JSON.stringify(input),cache:'no-store',signal:AbortSignal.timeout(35000)});
   const result=await response.json();
   if(!response.ok){const error=Error(result.error||'Payment is currently unavailable.');error.code=result.code;throw error;}
@@ -36,7 +36,7 @@ export default function StripeLiveCheckout({stay,trip,guestDetails,version,tax,s
       if(!attempt.current){
         // Do not overwrite an unresolved attempt after closing/reopening the dialog.
         if(sessionStorage.getItem(liveAttemptStorage))throw Error('A previous checkout may still be open. Check its status before starting another.');
-        attempt.current=newAttempt();sessionStorage.setItem(liveAttemptStorage,attempt.current);
+        attempt.current=newAttempt();sessionStorage.setItem(liveAttemptStorage,attempt.current);sessionStorage.removeItem(liveConfirmationStorage);
       }
       const input=liveCheckoutInput({stay,trip,guestDetails,version,tax,attemptKey:attempt.current,
         securityConsent:{accepted:securityConsent,version:SECURITY_CONSENT_VERSION}});
