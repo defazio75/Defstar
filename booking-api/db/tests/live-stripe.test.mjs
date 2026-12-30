@@ -155,7 +155,7 @@ test('owner-only live test uses a single $1 payment, no authorization, and canno
  let attempts=0,firstPayload;
  const worker=createConfirmationWorker({pool,config,send:async(payload,key)=>{
    attempts++;assert.equal(key,'guest-confirmation:'+result.reference);assert.equal(payload.to[0],'test@example.invalid');
-   assert.ok(payload.text.includes('Synthetic address'));assert.ok(payload.html.includes('Synthetic entry &lt;parking&gt;'));
+   assert.ok(payload.text.includes('day before check-in'));assert.ok(!payload.text.includes('Synthetic address'));assert.ok(!payload.html.includes('Synthetic entry'));
    assert.ok(payload.text.includes('Total paid: $1.00'));assert.ok(payload.text.includes('Waived'));
    if(attempts===1){firstPayload=payload;throw Error('lost response');}
    assert.deepEqual(payload,firstPayload);return 'fixture-message-id';

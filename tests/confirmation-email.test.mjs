@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {confirmationConfig,confirmationMessage,resendSender} from '../booking-api/confirmation-email.mjs';
+import {confirmationConfig,confirmationMessage,arrivalConfig,arrivalMessage,resendSender} from '../booking-api/confirmation-email.mjs';
 
 const arrival={
   'nickel-plate-beach-cottage':{address:'Fixture address one',parking:'Fixture parking one',entry:'Fixture entry one'},
@@ -17,7 +17,7 @@ test('email disabled unless explicitly approved and both properties have complet
 test('confirmation uses only the booked property and server-authoritative payment details',()=>{
   const payload=confirmationMessage({recipient:'guest@example.invalid',property_slug:'nickel-plate-beach-house',name:'Fixture House',reference:'DS-FIXTURE',check_in:'2027-01-01',check_out:'2027-01-02',guests:2,bringing_pets:false,lodging_cents:10000,discount_cents:0,cleaning_cents:16500,pet_fee_cents:0,tax_cents:700,amount_cents:27200,security_required_cents:25000,terms:{arrival:'4:00 PM',departure:'10:00 AM'}},confirmationConfig(env));
   assert.deepEqual(payload.to,['guest@example.invalid']);assert.equal(payload.reply_to,'reply@example.invalid');
-  assert.ok(payload.text.includes('Fixture address two'));assert.ok(!payload.text.includes('Fixture address one'));
+  assert.ok(payload.text.includes('day before check-in'));assert.ok(payload.html.includes('day before check-in'));assert.ok(!payload.text.includes('Fixture address'));assert.equal(payload.attachments,undefined);
   assert.ok(payload.text.includes('Total paid: $272.00'));assert.ok(payload.text.includes('$250.00 separate temporary authorization'));
   assert.ok(payload.html.includes('4:00 PM Eastern'));assert.ok(payload.html.includes('10:00 AM Eastern'));
 });
@@ -35,16 +35,22 @@ test('Resend uses its HTTPS endpoint and stable idempotency header, reports acce
 
 test('arrival guide includes only the booked address, directions, parking diagram, shared manual and Wi-Fi',()=>{
   const jpeg=Buffer.from([255,216,255,217]).toString('base64');
-  const cfg=confirmationConfig({...env,
+  const cfg=arrivalConfig({...env,
+    DEFSTAR_COTTAGE_DOOR_CODE:'1234',DEFSTAR_BACK_HOUSE_DOOR_CODE:'5678',
     DEFSTAR_ARRIVAL_INSTRUCTIONS_JSON:JSON.stringify({...arrival,'nickel-plate-beach-cottage':{...arrival['nickel-plate-beach-cottage'],directions:'Fixture directions',parking:'Fixture blue parking'}}),
     DEFSTAR_HOUSE_MANUAL_JSON:JSON.stringify([{title:'Heating',body:'Close windows & doors.'}]),
     DEFSTAR_WIFI_NETWORK:'Fixture Network',DEFSTAR_WIFI_PASSWORD:'fixture-wifi',
     DEFSTAR_PARKING_IMAGE_PARTS:'2',DEFSTAR_PARKING_IMAGE_01:jpeg.slice(0,4),DEFSTAR_PARKING_IMAGE_02:jpeg.slice(4),
   });
   assert.ok(cfg);
-  const payload=confirmationMessage({recipient:'guest@example.invalid',property_slug:'nickel-plate-beach-cottage',name:'Fixture Cottage',reference:'DS-FIXTURE',check_in:'2027-01-01',check_out:'2027-01-02',guests:2,bringing_pets:false,lodging_cents:10000,discount_cents:0,cleaning_cents:13500,pet_fee_cents:0,tax_cents:700,amount_cents:24200,security_required_cents:25000,terms:{}},cfg);
+  const payload=arrivalMessage({recipient:'guest@example.invalid',property_slug:'nickel-plate-beach-cottage',name:'Fixture Cottage',reference:'DS-FIXTURE',check_in:'2027-01-01',check_out:'2027-01-02',guests:2,bringing_pets:false,lodging_cents:10000,discount_cents:0,cleaning_cents:13500,pet_fee_cents:0,tax_cents:700,amount_cents:24200,security_required_cents:25000,terms:{}},cfg);
+  assert.ok(payload.text.includes('1234'));assert.ok(!payload.text.includes('5678'));assert.ok(payload.text.includes('press the lock button'));
   assert.ok(payload.text.includes('Fixture directions'));assert.ok(payload.text.includes('Fixture blue parking'));
   assert.ok(!payload.text.includes('Fixture address two'));assert.ok(payload.html.includes('cid:defstar-parking'));assert.equal(payload.attachments[0].content,jpeg);
   assert.ok(payload.html.includes('Close windows &amp; doors.'));assert.ok(payload.html.includes('Fixture Network'));assert.ok(payload.text.includes('fixture-wifi'));
   assert.equal(confirmationConfig({...env,DEFSTAR_PARKING_IMAGE_PARTS:'1'}),null);
+  assert.equal(arrivalConfig(env),null);
+  const confirmation=confirmationMessage({recipient:'guest@example.invalid',property_slug:'nickel-plate-beach-cottage',name:'Fixture Cottage',reference:'DS-FIXTURE',check_in:'2027-01-01',check_out:'2027-01-02',guests:2,bringing_pets:false,lodging_cents:10000,discount_cents:0,cleaning_cents:13500,pet_fee_cents:0,tax_cents:700,amount_cents:24200,security_required_cents:25000,terms:{}},cfg);
+  for(const secret of ['1234','5678','fixture-wifi','Fixture Network','Fixture directions','Fixture blue parking','cid:defstar-parking']){assert.ok(!confirmation.text.includes(secret));assert.ok(!confirmation.html.includes(secret));}
+  assert.equal(confirmation.attachments,undefined);
 });

@@ -49,7 +49,8 @@ function Confirmation({result}){
         </section>
         <section className={styles.card}>
           <h2>Before you arrive</h2>
-          {result.emailStatus==='sent'?<p role="status"><strong>Your reservation confirmation and arrival instructions have been emailed to you.</strong> Check your inbox (and spam folder). Please keep entry instructions private.</p>:<p role="status">Your reservation is confirmed. {result.emailStatus==='pending'?'Your confirmation email and arrival instructions are being prepared.':'Your confirmation email and arrival instructions are not yet available.'} If you have not received them before your trip, contact DefStar with your reservation number.</p>}
+          {result.emailStatus==='sent'?<p role="status"><strong>Your reservation confirmation has been emailed to you.</strong> Check your inbox (and spam folder).</p>:<p role="status">Your reservation is confirmed. {result.emailStatus==='pending'?'Your confirmation email is being prepared.':'Your confirmation email is not yet available.'} Contact DefStar if you need a copy.</p>}
+          <p><strong>Your complete arrival guide will be emailed the day before check-in.</strong> It includes directions, parking, your private door code, Wi-Fi and the house manual. If booking on the day of arrival or if you haven't received your guide, contact DefStar with your reservation number.</p>
           <ul className={styles.rules}>
             <li>Quiet hours: {terms.quietHours||'10:00 PM–8:00 AM'}.</li>
             <li>No parties, indoor smoking or vaping. Registered guests only.</li>

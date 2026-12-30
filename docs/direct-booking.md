@@ -573,25 +573,33 @@ public payment starts or alter the security authorization configuration.
 
 ### Private arrival guide and house manual
 
-The confirmation email renders the booked property's own arrival address,
+The separate pre-arrival email template renders the booked property's own arrival address,
 directions, parking description and check-in information from the existing
 `DEFSTAR_ARRIVAL_INSTRUCTIONS_JSON` setting; each property can also have a
 `directions` field. `DEFSTAR_HOUSE_MANUAL_JSON` contains an array of
 `{title,body}` sections shared by both houses. The Wi-Fi network and
-password are delivered in the confirmed guest's email only, using
+password are included in the private pre-arrival guide only, using
 `DEFSTAR_WIFI_NETWORK` and `DEFSTAR_WIFI_PASSWORD` on the booking API.
 
 The owner-provided parking graphic is stored outside the public GitHub repo,
 as a JPEG split into numbered base64 values `DEFSTAR_PARKING_IMAGE_01`,
 `_02`, etc. The total number of chunks is `DEFSTAR_PARKING_IMAGE_PARTS`.
 The backend checks the complete encoded image and attaches it inline with
-the confirmation email (Resend content ID); no public image link is used.
+the private pre-arrival email (Resend content ID); no public image link is used.
 There is a written parking description as fallback if an email client
 blocks images. All private values stay on the booking API service.
 
 Physical door-access credentials must never enter the confirmation template,
 the static website, or source control. Store approved codes separately on
-the booking API, and implement time-limited pre-arrival delivery separately.
-The confirmation currently directs guests to contact the host for private
-access instructions. No pre-arrival message or timed access-code delivery
-is enabled by this release.
+the booking API using `DEFSTAR_COTTAGE_DOOR_CODE` and
+`DEFSTAR_BACK_HOUSE_DOOR_CODE`. The separate `arrivalMessage` builder
+includes only the booked property's code, keypad operation, directions,
+parking, diagram, Wi-Fi and house manual, plus booking details. The ordinary
+`confirmationMessage` excludes all private arrival details and says the guide
+will be emailed the day before check-in; the booking confirmation page says
+the same. For same-day bookings or a missing guide, guests are directed to
+contact DefStar. The arrival message builder is not connected to a delivery
+worker in this release. Before enabling guest email, implement and test
+reliable day-before scheduling (the free Render web service can sleep), or
+arrange manual day-before delivery. Keep email sending disabled until DNS,
+API key and the delivery workflow have been verified.

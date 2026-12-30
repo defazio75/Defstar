@@ -10,6 +10,7 @@ const escape=value=>String(value??'').replace(/[&<>"']/g,s=>({'&':'&amp;','<':'&
 const money=cents=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(cents/100);
 const date=value=>new Intl.DateTimeFormat('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric',timeZone:'UTC'}).format(new Date(value+'T00:00:00Z'));
 const email=value=>typeof value==='string'&&/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(value);
+const arrivalNotice='Your complete arrival guide, including driving directions, parking instructions, your private door code, Wi-Fi details and house manual, will be emailed to you the day before check-in. If you book on the day of arrival, please contact us for your arrival instructions.';
 const validText=value=>typeof value==='string'&&value.trim().length>0&&value.length<=2500;
 export function confirmationConfig(env=process.env){
   if(env.DEFSTAR_CONFIRMATION_EMAIL_ENABLED!=='true')return null;
@@ -35,7 +36,19 @@ export function confirmationConfig(env=process.env){
     return {key,from,replyTo,arrival,manual,wifi,parkingDiagram};
   }catch{return null;}
 }
-export function confirmationMessage(row,config){
+export function arrivalConfig(env=process.env){
+  const config=confirmationConfig(env);
+  if(!config)return null;
+  const doorCodes={
+    'nickel-plate-beach-cottage':env.DEFSTAR_COTTAGE_DOOR_CODE?.trim()||env.DEFSTAR_FRONT_HOUSE_DOOR_CODE?.trim(),
+    'nickel-plate-beach-house':env.DEFSTAR_BACK_HOUSE_DOOR_CODE?.trim(),
+  };
+  if(!slugs.every(slug=>/^\d{4,10}$/.test(doorCodes[slug]||'')))return null;
+  return {...config,doorCodes};
+}
+export function confirmationMessage(row,config){return guestMessage(row,config,false);}
+export function arrivalMessage(row,config){return guestMessage(row,config,true);}
+function guestMessage(row,config,isArrival){
   if(!email(row.recipient)||!photos[row.property_slug]||!config.arrival[row.property_slug])throw Error('Confirmation data incomplete');
   const instructions=config.arrival[row.property_slug],terms=row.terms||{};
   const arrival=terms.arrival||'4:00 PM',departure=terms.departure||'10:00 AM';
@@ -60,6 +73,11 @@ export function confirmationMessage(row,config){
   const arrivalPairs=[['Address',instructions.address]];
   if(validText(instructions.directions))arrivalPairs.push(['Directions',instructions.directions]);
   arrivalPairs.push(['Parking',instructions.parking],['Entry / check-in',instructions.entry]);
+  if(isArrival){
+    const code=config.doorCodes?.[row.property_slug];
+    if(!/^\d{4,10}$/.test(code||''))throw Error('Private door code unavailable');
+    arrivalPairs.push(['Your private door code',code],['Using the keypad','Enter your assigned code, then press the lock button to unlock. When leaving, close the door, press the lock button by itself, and confirm the door is locked.']);
+  }
   if(validText(instructions.extra))arrivalPairs.push(['Additional information',instructions.extra]);
   const manualPairs=(config.manual||[]).map(item=>[item.title,item.body]);
   const wifiPairs=config.wifi?[['Network',config.wifi.network],['Password',config.wifi.password]]:[];
@@ -67,12 +85,14 @@ export function confirmationMessage(row,config){
   const guideText=(config.parkingDiagram?'\nParking diagram attached. '+parkingAlt:'')+
     (wifiPairs.length?'\n\nWI-FI\n'+pairsToText(wifiPairs):'')+
     (manualPairs.length?'\n\nHOUSE MANUAL\n'+pairsToText(manualPairs):'');
-  const text='Thank you for your reservation!\nYour reservation is confirmed and paid. We look forward to welcoming you.\n\nYOUR STAY\n'+pairsToText(summary)+'\n\nARRIVAL INSTRUCTIONS\n'+pairsToText(arrivalPairs)+guideText+'\n\nPAYMENT SUMMARY\n'+pairsToText(charges)+'\nSecurity authorization: '+security+'\n\nHOUSE RULES\n'+rules.join('\n')+'\n\nQuestions? Reply to this email or call (312) 391-8202. Please include your reservation number.\nDefStar Management · '+origin;
+  const title=isArrival?'Your arrival guide':'Thank you for your reservation!';
+  const intro=isArrival?'We look forward to welcoming you! Here is everything you need for a smooth check-in.':'Your reservation is confirmed and paid. We look forward to welcoming you.';
+  const text=title+'\n'+intro+'\n\nYOUR STAY\n'+pairsToText(summary)+'\n\n'+(isArrival?'ARRIVAL INSTRUCTIONS\n'+pairsToText(arrivalPairs)+guideText:'YOUR ARRIVAL GUIDE\n'+arrivalNotice)+'\n\nPAYMENT SUMMARY\n'+pairsToText(charges)+'\nSecurity authorization: '+security+'\n\nHOUSE RULES\n'+rules.join('\n')+'\n\nQuestions? Reply to this email or call (312) 391-8202. Please include your reservation number.\nDefStar Management · '+origin;
   const table=pairs=>'<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="border-collapse:collapse">'+pairs.map(([k,v])=>'<tr><td style="padding:10px 0;color:#667781;border-bottom:1px solid #e6e8e8;font-size:14px;vertical-align:top;overflow-wrap:anywhere;width:35%">'+escape(k)+'</td><td style="padding:10px 0 10px 12px;color:#14242c;font-size:14px;font-weight:600;border-bottom:1px solid #e6e8e8;overflow-wrap:anywhere;white-space:pre-line">'+escape(v)+'</td></tr>').join('')+'</table>';
   const block=(heading,body)=>'<tr><td style="padding:23px 26px;border-top:1px solid #e6e8e8;background:#fff"><h2 style="margin:0 0 12px;color:#123847;font-size:19px">'+escape(heading)+'</h2>'+body+'</td></tr>';
   const guideHtml=(config.parkingDiagram?'<p style="margin:16px 0 6px;font-weight:bold;font-size:14px">Guest parking diagram</p><img src="cid:defstar-parking" width="548" alt="'+escape(parkingAlt)+'" style="width:100%;height:auto;max-width:548px;display:block;border-radius:8px"><p style="font-size:13px;line-height:1.5;color:#667781">'+escape(parkingAlt)+'</p>':'');
-  const html='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Reservation confirmed</title></head><body style="margin:0;padding:0;background:#f3efe8;font-family:Arial,sans-serif;color:#14242c"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3efe8"><tr><td align="center" style="padding:24px 10px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;border-collapse:collapse;background:white"><tr><td style="background:#123847;color:white;padding:26px"><p style="font-size:12px;letter-spacing:1.5px;margin:0 0 14px;font-weight:bold">DEFSTAR MANAGEMENT</p><h1 style="font-size:28px;line-height:1.2;margin:0 0 12px">Thank you for your reservation!</h1><p style="margin:0;font-size:16px;line-height:1.5;color:#e5f3ee">Your reservation is confirmed and paid. We look forward to welcoming you.</p></td></tr><tr><td><img width="600" alt="'+escape(row.name)+'" src="'+origin+photos[row.property_slug]+'" style="width:100%;max-width:600px;display:block;height:auto"></td></tr>'+block('Your stay',table(summary))+block('Arrival instructions',table(arrivalPairs)+guideHtml+'<p style="line-height:1.6;color:#667781;font-size:14px">Please keep private access instructions secure. Contact us if you have any questions before arrival.</p>')+(wifiPairs.length?block('Wi-Fi',table(wifiPairs)):'')+(manualPairs.length?block('House manual',table(manualPairs)):'')+block('Payment summary',table(charges)+'<p style="line-height:1.6;color:#667781;font-size:14px"><strong>Security authorization:</strong> '+escape(security)+'</p>')+block('House rules & checkout','<ul style="padding-left:18px;font-size:14px;line-height:1.6;color:#475964">'+rules.map(rule=>'<li>'+escape(rule)+'</li>').join('')+'</ul>')+block('Need assistance?','<p style="line-height:1.6;font-size:14px">Reply to this email or call <a href="tel:+13123918202" style="color:#1d6e86">(312) 391-8202</a>. Please include your reservation number.</p><a href="'+origin+'" style="color:#1d6e86;font-weight:bold">DefStar Management</a>')+'</table></td></tr></table></body></html>';
-  return {from:'DefStar Management <'+config.from+'>',to:[row.recipient],reply_to:config.replyTo,subject:'Your DefStar reservation is confirmed — '+row.name,text,html,...(config.parkingDiagram?{attachments:[config.parkingDiagram]}:{})};
+  const html='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Reservation confirmed</title></head><body style="margin:0;padding:0;background:#f3efe8;font-family:Arial,sans-serif;color:#14242c"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3efe8"><tr><td align="center" style="padding:24px 10px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;border-collapse:collapse;background:white"><tr><td style="background:#123847;color:white;padding:26px"><p style="font-size:12px;letter-spacing:1.5px;margin:0 0 14px;font-weight:bold">DEFSTAR MANAGEMENT</p><h1 style="font-size:28px;line-height:1.2;margin:0 0 12px">'+escape(title)+'</h1><p style="margin:0;font-size:16px;line-height:1.5;color:#e5f3ee">'+escape(intro)+'</p></td></tr><tr><td><img width="600" alt="'+escape(row.name)+'" src="'+origin+photos[row.property_slug]+'" style="width:100%;max-width:600px;display:block;height:auto"></td></tr>'+block('Your stay',table(summary))+(isArrival?block('Arrival instructions',table(arrivalPairs)+guideHtml+'<p style="line-height:1.6;color:#667781;font-size:14px">Please keep private access instructions secure. Contact us if you have any questions before arrival.</p>')+(wifiPairs.length?block('Wi-Fi',table(wifiPairs)):'')+(manualPairs.length?block('House manual',table(manualPairs)):''):block('Before you arrive','<p style="line-height:1.6;font-size:14px">'+escape(arrivalNotice)+'</p>'))+block('Payment summary',table(charges)+'<p style="line-height:1.6;color:#667781;font-size:14px"><strong>Security authorization:</strong> '+escape(security)+'</p>')+block('House rules & checkout','<ul style="padding-left:18px;font-size:14px;line-height:1.6;color:#475964">'+rules.map(rule=>'<li>'+escape(rule)+'</li>').join('')+'</ul>')+block('Need assistance?','<p style="line-height:1.6;font-size:14px">Reply to this email or call <a href="tel:+13123918202" style="color:#1d6e86">(312) 391-8202</a>. Please include your reservation number.</p><a href="'+origin+'" style="color:#1d6e86;font-weight:bold">DefStar Management</a>')+'</table></td></tr></table></body></html>';
+  return {from:'DefStar Management <'+config.from+'>',to:[row.recipient],reply_to:config.replyTo,subject:(isArrival?'Your DefStar arrival guide — ':'Your DefStar reservation is confirmed — ')+row.name,text,html,...(isArrival&&config.parkingDiagram?{attachments:[config.parkingDiagram]}:{})};
 }
 export function resendSender(config,fetcher=fetch){
   return async(payload,dedupeKey)=>{
