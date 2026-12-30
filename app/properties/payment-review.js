@@ -4,7 +4,7 @@ import {useEffect,useId,useRef,useState} from 'react';
 import {acknowledgmentMatches} from '../../data/rental-agreement.mjs';
 import {estimateLodgingTax} from '../../data/lodging-tax.mjs';
 import {SECURITY_CONSENT_TEXT,SECURITY_CONSENT_VERSION} from '../../booking-api/security-consent.mjs';
-import {contact} from '../contact-details';
+import StripeLiveCheckout from './stripe-live-checkout';
 import StripeTestCheckout,{testCheckoutEnabled} from './stripe-test-checkout';
 import styles from './stays.module.css';
 
@@ -57,15 +57,15 @@ export default function PaymentReview({stay,trip,guestDetails,acknowledgment,tit
         <input type="checkbox" checked={securityConsent} onChange={e=>setSecurityConsent(e.target.checked)} data-consent-version={SECURITY_CONSENT_VERSION}/>
         <span>{SECURITY_CONSENT_TEXT}</span>
       </label>
-      <p className={styles.finePrint}>Preview only. This selection is not submitted or recorded.</p></>:<><strong>Waived</strong><p>No security authorization is required for this reservation.</p></>}
+      <p className={styles.finePrint}>Consent is recorded only if secure checkout is available and you continue.</p></>:<><strong>Waived</strong><p>No security authorization is required for this reservation.</p></>}
     </section>}
     {!accepted?<div className={styles.reviewNotice} role="alert"><strong>Rental agreement required</strong><p>Return to the agreement and accept the current terms before continuing.</p></div>:testCheckoutEnabled?<StripeTestCheckout stay={stay} trip={trip} guestDetails={guestDetails} accepted={accepted} version={acknowledgment.version}/>:<section className={styles.securePayment} aria-label="Payment availability">
       <div className={styles.paymentProvider}>
         <span className={styles.paymentLock} aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><path d="M12 14v3"/></svg></span>
         <div><strong>Secure payment with Stripe</strong><p>Card details will be entered on Stripe, not on DefStar’s website.</p></div>
       </div>
-      <button type="button" className={styles.primary} disabled aria-describedby={availabilityId}>Continue to secure payment <span aria-hidden="true">→</span></button>
-      <p id={availabilityId} className={styles.finePrint}>Online payments are not active yet. No reservation, payment or security authorization has been made. For immediate booking assistance, call <a href={contact.phoneHref}>{contact.phoneDisplay}</a>.</p>
+      <StripeLiveCheckout stay={stay} trip={trip} guestDetails={guestDetails} version={acknowledgment.version}
+        tax={tax} securityConsent={securityConsent} securityRequired={securityRequired} availabilityId={availabilityId}/>
     </section>}
     <button type="button" className={styles.textButton} onClick={onBack}>← Back to rental agreement</button>
   </div>;

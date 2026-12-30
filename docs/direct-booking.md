@@ -450,3 +450,41 @@ disabled with an availability notice, and no card fields, guest-data POST,
 live Stripe request, booking write or email is triggered. Live checkout
 activation, pricing verification and server-persisted consent remain separate
 release gates. Going back to terms requires a fresh acknowledgement.
+
+### Guarded Stripe checkout button
+
+The payment-review screen now calls the live API readiness endpoint
+(`GET /v1/stripe-live/availability`). It stays disabled by default. In an
+explicitly released **private operator pilot**, an authorized operator enters
+their access code, accepts the required security authorization, and presses
+Continue to secure payment. The browser sends the reviewed quote, tax amount,
+guest details, agreement version, security consent and a cryptographically
+random retry key to the protected API. Only the server creates a Checkout
+Session and only the validated Stripe-hosted URL is opened. On return,
+`/booking-result/` checks the server's verified status (with the same operator
+access code); the redirect itself never confirms a booking. An unresolved
+attempt remains in the same browser tab; do not discard it or start over until
+resolved. No access code or personal information is stored in browser storage.
+
+Public live checkout is still blocked. Private pilot readiness requires all of:
+- `STRIPE_LIVE_PRIVATE_CHECKOUT_ENABLED=true` and
+  `STRIPE_LIVE_PRIVATE_RELEASE_APPROVED=true` (explicit owner approval).
+- Verified direct merchant account, restricted server key, active charges,
+  configured webhook secret and stable checkout digest secret.
+- `DEFSTAR_LODGING_TAX_POLICY_VERIFIED=true`, only after applicable obligations
+  and fee treatment are checked.
+- `STRIPE_LIVE_PAYMENT_CONFIGURATION=pmc_...` for the reviewed card-compatible
+  payment method configuration and `STRIPE_LIVE_PAYMENT_CONFIGURATION_VERIFIED=true`.
+- `STRIPE_LIVE_SECURITY_ENABLED=true`,
+  `STRIPE_LIVE_SECURITY_RELEASE_APPROVED=true` and
+  `STRIPE_LIVE_SCHEDULER_VERIFIED=true` only after durable scheduling and
+  release handling are verified. The sleeping free API is not a durable scheduler.
+- `STRIPE_LIVE_OPERATOR_TOKEN` (random 32+ character server-only secret).
+
+Do not set these approval flags merely to make the button clickable. Test the
+separate Stripe sandbox with synthetic data first; the private live pilot will
+create a real hold and can collect real money. Actual public release requires
+guest identity and abuse controls, verified inventory synchronization,
+confirmation email, operational refunds and reconciliation; the existing
+`STRIPE_LIVE_CHECKOUT_ENABLED=true` remains rejected. No live flags or secrets
+were changed in this code release.

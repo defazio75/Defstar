@@ -1,7 +1,6 @@
 // Live runtime only installed after connecting the intended restricted key and
-// registering a separate verified webhook. Tax preflight is read-only and
-// no public guest provider is configured, so checkout starts remain disabled. Security jobs may
-// be enabled separately only with explicit reviewed scheduler flags.
+// registering a separate verified webhook. Public checkout stays disabled;
+// private operator starts and security jobs require separate release gates.
 import {liveStripeConfig,verifyLiveStripeConnection} from './stripe-live-config.mjs';
 import {stripeClient} from './stripe.mjs';
 import {prepareLodgingTax} from './live-lodging-tax.mjs';
@@ -19,10 +18,13 @@ export async function prepareLiveRuntime({pool,load,env=process.env,fetcher=fetc
   const stripe=stripeClient(config.secret,{fetcher,mode:'live',accountContext:config.accountId,readOnly:!securityEnabled,allowLiveMutations:securityEnabled});
   const lodgingTax=preflight.directAccountVerified===true?await prepareLodgingTax({env}):null;
   if(lodgingTax)preflight.lodgingTax=lodgingTax.status;
-  // The quote function is not wired to payment creation until the separate
-  // card configuration, guest authorization and release gates are implemented.
-  const checkout=createStripeCheckout({pool,load,env,stripe,frontendOrigin:'https://defstarmanagement.com',mode:'live'});
+  // Only an explicitly approved, authenticated operator pilot may start live
+  // sessions. Public guest checkout remains disabled.
+  const startsEnabled=Boolean(config.privateCheckoutEnabled&&securityEnabled&&preflight.chargesEnabled===true&&lodgingTax?.taxQuote);
+  const checkout=createStripeCheckout({pool,load,env,stripe,frontendOrigin:'https://defstarmanagement.com',mode:'live',
+    taxQuote:startsEnabled?lodgingTax.taxQuote:null,paymentConfiguration:startsEnabled?env.STRIPE_LIVE_PAYMENT_CONFIGURATION:null});
   const security=createSecurityWorker({pool,stripe,mode:'live',extendedAuthorization:env.STRIPE_LIVE_EXTENDED_AUTH_VERIFIED==='true'});
-  const routes=liveRoutes({checkout,security,webhookSecret:env.STRIPE_LIVE_WEBHOOK_SECRET});
+  const routes=liveRoutes({checkout,security,webhookSecret:env.STRIPE_LIVE_WEBHOOK_SECRET,startsEnabled,operatorToken:startsEnabled?env.STRIPE_LIVE_OPERATOR_TOKEN:null});
+  preflight.privateCheckoutEnabled=startsEnabled;
   return {preflight,routes,taxQuote:lodgingTax?.taxQuote??null,reconcile:async()=>{await checkout.reconcile();if(securityEnabled)await security.run();}};
 }

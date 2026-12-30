@@ -14,9 +14,11 @@ export function liveRoutes({checkout,security,webhookSecret,operatorToken=null,s
   if(!webhookSecret?.startsWith('whsec_'))throw Error('Live webhook signing secret required');
   if(startsEnabled&&(!operatorToken||operatorToken.length<32))throw Error('Private checkout access required');
   const tokenHash=operatorToken?hash('Bearer '+operatorToken):null;
+  let calls=0,windowStart=Date.now();
   return {async handle(req,url,send){
-    if(req.method!=='POST')return send(405,{error:'Method not allowed'});
     const action=url.pathname.slice('/v1/stripe-live/'.length);
+    if(action==='availability'&&req.method==='GET')return send(200,{mode:startsEnabled?'private':'disabled'});
+    if(req.method!=='POST')return send(405,{error:'Method not allowed'});
     if(action==='webhook'){
       let event;
       try{event=verifyStripeEvent(await body(req,256*1024),req.headers['stripe-signature'],webhookSecret,Date.now(),'live');}
@@ -27,6 +29,8 @@ export function liveRoutes({checkout,security,webhookSecret,operatorToken=null,s
     if(!['start','status','cancel'].includes(action))return send(404,{error:'Not found'});
     if(!startsEnabled)return send(503,{error:'Online checkout is not enabled'});
     if(!tokenHash||!timingSafeEqual(tokenHash,hash(req.headers.authorization||'')))return send(401,{error:'Authorization required'});
+    if(Date.now()-windowStart>=60000){calls=0;windowStart=Date.now();}
+    if(++calls>60)return send(429,{error:'Too many checkout requests. Wait a minute.'});
     try{
       let input;try{input=JSON.parse((await body(req,32*1024)).toString('utf8'));}catch{return send(400,{error:'Invalid request'});}
       if(!input||typeof input!=='object'||Array.isArray(input))return send(400,{error:'Invalid request'});

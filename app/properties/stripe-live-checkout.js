@@ -1,0 +1,56 @@
+"use client";
+import {useEffect,useRef,useState} from 'react';
+import {liveAttemptStorage,liveCheckoutInput,newAttempt,secureCheckoutUrl} from '../../data/stripe-live-checkout.mjs';
+import {SECURITY_CONSENT_VERSION} from '../../booking-api/security-consent.mjs';
+import {contact} from '../contact-details';
+import styles from './stays.module.css';
+
+const api=(process.env.NEXT_PUBLIC_BOOKING_API_URL||'https://defstar-booking-api.onrender.com').replace(/\/$/,'');
+export {liveAttemptStorage};
+export async function liveCheckoutRequest(action,token,input){
+  const response=await fetch(api+'/v1/stripe-live/'+action,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
+    body:JSON.stringify(input),cache:'no-store',signal:AbortSignal.timeout(35000)});
+  const result=await response.json();
+  if(!response.ok){const error=Error(result.error||'Payment is currently unavailable.');error.code=result.code;throw error;}
+  if(result.mode!=='live')throw Error('Unexpected checkout mode.');
+  return result;
+}
+export default function StripeLiveCheckout({stay,trip,guestDetails,version,tax,securityConsent,securityRequired,availabilityId}){
+  const [ready,setReady]=useState(false);
+  const [token,setToken]=useState('');
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState('');
+  const attempt=useRef(null),inFlight=useRef(false);
+  useEffect(()=>{
+    const controller=new AbortController();
+    fetch(api+'/v1/stripe-live/availability',{cache:'no-store',signal:controller.signal})
+      .then(r=>r.ok?r.json():null).then(r=>{if(!controller.signal.aborted)setReady(r?.mode==='private');}).catch(()=>{});
+    return ()=>controller.abort();
+  },[]);
+  async function pay(){
+    if(!ready||!tax||!token.trim()||securityRequired&&!securityConsent||inFlight.current)return;
+    setError('');inFlight.current=true;setBusy(true);
+    try{
+      if(!attempt.current){
+        // Do not overwrite an unresolved attempt after closing/reopening the dialog.
+        if(sessionStorage.getItem(liveAttemptStorage))throw Error('A previous checkout may still be open. Check its status before starting another.');
+        attempt.current=newAttempt();sessionStorage.setItem(liveAttemptStorage,attempt.current);
+      }
+      const input=liveCheckoutInput({stay,trip,guestDetails,version,tax,attemptKey:attempt.current,
+        securityConsent:{accepted:securityConsent,version:SECURITY_CONSENT_VERSION}});
+      const result=await liveCheckoutRequest('start',token.trim(),input);
+      if(result.amountCents!==tax.totalCents)throw Error('The payment total could not be verified. Check checkout status.');
+      window.location.assign(result.checkoutUrl?secureCheckoutUrl(result.checkoutUrl):'/booking-result/');
+    }catch(e){setError(e.message||'Unable to open secure checkout. Retry the same attempt.');}
+    finally{setBusy(false);inFlight.current=false;}
+  }
+  return <>
+    {ready&&<div className={styles.bookingForm}>
+      <div className={styles.reviewNotice}><strong>Private operator checkout</strong><p>This is the live Stripe account. Continue only with an authorized real reservation; submitting payment on Stripe will charge the booking total.</p></div>
+      <label>Operator access code<input type="password" autoComplete="off" value={token} onChange={e=>setToken(e.target.value)} disabled={busy}/></label>
+    </div>}
+    {error&&<p className={styles.error} role="alert">{error} <a href="/booking-result/">Check checkout status</a></p>}
+    <button type="button" className={styles.primary} disabled={!ready||!tax||!token.trim()||securityRequired&&!securityConsent||busy} onClick={pay} aria-describedby={availabilityId}>{busy?'Opening secure checkout…':'Continue to secure payment'} <span aria-hidden="true">→</span></button>
+    <p id={availabilityId} className={styles.finePrint}>{ready?'Stripe handles card details. Payment and availability are verified on the server before a reservation is confirmed.':<>Online payments are not active yet. No reservation, payment or security authorization has been made. For immediate booking assistance, call <a href={contact.phoneHref}>{contact.phoneDisplay}</a>.</>}</p>
+  </>;
+}

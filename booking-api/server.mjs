@@ -27,7 +27,7 @@ export function createServer({load=createCalendarLoader(),readLocal=async()=>[],
       if(origin && !allowed) return send(403,{error:'Origin not allowed'});
       if(req.method==='OPTIONS'){res.setHeader('Access-Control-Allow-Methods','GET, POST, OPTIONS');res.setHeader('Access-Control-Allow-Headers','Content-Type, Authorization');res.writeHead(204);return res.end();}
       if(preview && url.pathname.startsWith('/v1/stripe-test/'))return await preview.handle(req,url,send);
-      if(!preview && url.pathname.startsWith('/v1/stripe-live/')){const live=getLiveRoutes();return live?await live.handle(req,url,send):send(503,{error:'Live Stripe is not configured'});}
+      if(!preview && url.pathname.startsWith('/v1/stripe-live/')){const live=getLiveRoutes();return live?await live.handle(req,url,send):req.method==='GET'&&url.pathname==='/v1/stripe-live/availability'?send(200,{mode:'disabled'}):send(503,{error:'Live Stripe is not configured'});}
       const match=/^\/v1\/properties\/([a-z-]+)\/(calendar|quote)$/.exec(url.pathname);
       if(!match || !Object.hasOwn(properties,match[1]))return send(404,{error:'Not found'});
       const [,slug,action]=match;const property=properties[slug]; const today=todayFn();const limit=sixMonthLimit(today);
