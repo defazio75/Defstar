@@ -1,0 +1,34 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {confirmationConfig,confirmationMessage,resendSender} from '../booking-api/confirmation-email.mjs';
+
+const arrival={
+  'nickel-plate-beach-cottage':{address:'Fixture address one',parking:'Fixture parking one',entry:'Fixture entry one'},
+  'nickel-plate-beach-house':{address:'Fixture address two',parking:'Fixture parking two',entry:'Fixture entry two'},
+};
+const env={DEFSTAR_CONFIRMATION_EMAIL_ENABLED:'true',RESEND_API_KEY:'fixture-key',DEFSTAR_CONFIRMATION_FROM:'info@example.invalid',DEFSTAR_CONFIRMATION_REPLY_TO:'reply@example.invalid',DEFSTAR_ARRIVAL_INSTRUCTIONS_JSON:JSON.stringify(arrival)};
+test('email disabled unless explicitly approved and both properties have complete arrival instructions',()=>{
+  assert.equal(confirmationConfig({}),null);
+  assert.equal(confirmationConfig({...env,DEFSTAR_CONFIRMATION_EMAIL_ENABLED:'false'}),null);
+  assert.equal(confirmationConfig({...env,DEFSTAR_ARRIVAL_INSTRUCTIONS_JSON:JSON.stringify({'nickel-plate-beach-cottage':arrival['nickel-plate-beach-cottage']})}),null);
+  assert.equal(confirmationConfig({...env,DEFSTAR_CONFIRMATION_FROM:'not-an-email'}),null);
+  assert.equal(confirmationConfig(env).from,'info@example.invalid');
+});
+test('confirmation uses only the booked property and server-authoritative payment details',()=>{
+  const payload=confirmationMessage({recipient:'guest@example.invalid',property_slug:'nickel-plate-beach-house',name:'Fixture House',reference:'DS-FIXTURE',check_in:'2027-01-01',check_out:'2027-01-02',guests:2,bringing_pets:false,lodging_cents:10000,discount_cents:0,cleaning_cents:16500,pet_fee_cents:0,tax_cents:700,amount_cents:27200,security_required_cents:25000,terms:{arrival:'4:00 PM',departure:'10:00 AM'}},confirmationConfig(env));
+  assert.deepEqual(payload.to,['guest@example.invalid']);assert.equal(payload.reply_to,'reply@example.invalid');
+  assert.ok(payload.text.includes('Fixture address two'));assert.ok(!payload.text.includes('Fixture address one'));
+  assert.ok(payload.text.includes('Total paid: $272.00'));assert.ok(payload.text.includes('$250.00 separate temporary authorization'));
+  assert.ok(payload.html.includes('4:00 PM Eastern'));assert.ok(payload.html.includes('10:00 AM Eastern'));
+});
+test('Resend uses its HTTPS endpoint and stable idempotency header, reports acceptance only on success',async()=>{
+  const payload={to:['guest@example.invalid'],subject:'Fixture'};
+  const config=confirmationConfig(env);
+  const sender=resendSender(config,async(url,options)=>{
+    assert.equal(url,'https://api.resend.com/emails');assert.equal(options.headers.Authorization,'Bearer fixture-key');assert.equal(options.headers['Idempotency-Key'],'fixture-dedupe');assert.deepEqual(JSON.parse(options.body),payload);
+    return {ok:true,json:async()=>({id:'fixture-message'})};
+  });
+  assert.equal(await sender(payload,'fixture-dedupe'),'fixture-message');
+  await assert.rejects(resendSender(config,async()=>({ok:false}))(payload,'fixture-dedupe'),/did not accept/);
+  await assert.rejects(resendSender(config,async()=>({ok:true,json:async()=>({})}))(payload,'fixture-dedupe'),/could not be verified/);
+});

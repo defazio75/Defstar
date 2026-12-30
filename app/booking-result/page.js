@@ -49,7 +49,7 @@ function Confirmation({result}){
         </section>
         <section className={styles.card}>
           <h2>Before you arrive</h2>
-          <p>Contact us before your trip if you have not received the property address and access instructions. Please keep entry codes private.</p>
+          {result.emailStatus==='sent'?<p role="status"><strong>Your reservation confirmation and arrival instructions have been emailed to you.</strong> Check your inbox (and spam folder). Please keep entry instructions private.</p>:<p role="status">Your reservation is confirmed. {result.emailStatus==='pending'?'Your confirmation email and arrival instructions are being prepared.':'Your confirmation email and arrival instructions are not yet available.'} If you have not received them before your trip, contact DefStar with your reservation number.</p>}
           <ul className={styles.rules}>
             <li>Quiet hours: {terms.quietHours||'10:00 PM–8:00 AM'}.</li>
             <li>No parties, indoor smoking or vaping. Registered guests only.</li>
@@ -99,6 +99,7 @@ function GuestResult(){
         setResult(next);
         if(next.confirmed&&next.booking){
           try{sessionStorage.setItem(liveConfirmationStorage,key);if(sessionStorage.getItem(liveAttemptStorage)===key)sessionStorage.removeItem(liveAttemptStorage);}catch{}
+          if(next.emailStatus==='pending'&&iteration<5)timer=setTimeout(()=>verify(iteration+1),5000);
         }else if(['expired','cancelled'].includes(next.state)){
           try{if(sessionStorage.getItem(liveAttemptStorage)===key)sessionStorage.removeItem(liveAttemptStorage);
             if(sessionStorage.getItem(liveConfirmationStorage)===key)sessionStorage.removeItem(liveConfirmationStorage);}catch{}

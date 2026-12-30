@@ -1,12 +1,13 @@
 import {createHmac} from 'node:crypto';
 import {createCheckoutEngine,CheckoutError} from './checkout.mjs';
 import {isManualTaxSnapshot,validateLiveTax} from '../live-tax-contract.mjs';
+import {enqueueConfirmation,confirmationStatus} from './confirmation-outbox.mjs';
 import {OWNER_TEST_CONFIGURATION} from '../owner-live-test.mjs';
 
 const fail=(code,message)=>{throw new CheckoutError(code,message);};
 const idOf=x=>typeof x==='string'?x:x?.id;
 const validIntent=id=>typeof id==='string'&&/^pi_[A-Za-z0-9]+$/.test(id);
-export function createStripeCheckout({pool,load,env,stripe,frontendOrigin,mode='test',taxQuote=null,paymentConfiguration=null,ownerTestOnly=false}){
+export function createStripeCheckout({pool,load,env,stripe,frontendOrigin,mode='test',taxQuote=null,paymentConfiguration=null,ownerTestOnly=false,confirmationWorker=null}){
   if(!['test','live'].includes(mode))throw Error('Invalid payment mode');
   const live=mode==='live';
   const validSession=id=>typeof id==='string'&&new RegExp('^cs_'+mode+'_[A-Za-z0-9]+$').test(id);
@@ -125,6 +126,7 @@ export function createStripeCheckout({pool,load,env,stripe,frontendOrigin,mode='
             [row.id,saved?'scheduled':'failed',saved?customer:null,saved?idOf(method):null,row.security_consent_at,row.check_in,row.check_out,'security-live:'+row.reference,saved?null:'Saved card or consent could not be verified; contact guest.']);
         }
         await client.query("INSERT INTO defstar.reservation_events(reservation_id,event_type,actor) VALUES($1,$2,'stripe')",[row.id,'stripe_'+mode+'_payment_confirmed']);
+        if(live)await enqueueConfirmation(client,row);
         result={...result,state:'paid',confirmed:true};
       }else if(session.status==='expired'&&session.payment_status==='unpaid'){
         await client.query("UPDATE defstar.stripe_checkouts SET state='expired',session_id=$2 WHERE reservation_id=$1",[row.id,session.id]);
@@ -188,7 +190,13 @@ export function createStripeCheckout({pool,load,env,stripe,frontendOrigin,mode='
     if(!result.confirmed)return {...result,...(verified?.checkoutUrl&&result.state==='open'?{checkoutUrl:verified.checkoutUrl}:{})};
     const {rows:[agreement]}=await pool.query('SELECT version,terms FROM defstar.reservation_agreements WHERE reservation_id=$1',[row.id]);
     if(!agreement?.terms)fail('PAYMENT_MISMATCH','Reservation details could not be verified.');
-    return {...result,booking:{
+    let emailStatus='pending';
+    try{
+      if(confirmationWorker)await confirmationWorker.process(row.id);
+      emailStatus=await confirmationStatus(pool,row.id);
+      if(emailStatus==='pending'&&!confirmationWorker?.configured)emailStatus='not_configured';
+    }catch{console.error('Guest confirmation status unavailable');}
+    return {...result,emailStatus,booking:{
       propertySlug:row.property_slug,propertyName:row.name,checkIn:row.check_in,checkOut:row.check_out,
       guests:row.guests,bringingPets:row.bringing_pets,
       lodgingCents:row.lodging_cents,discountCents:row.discount_cents,cleaningCents:row.cleaning_cents,petFeeCents:row.pet_fee_cents,
@@ -200,7 +208,13 @@ export function createStripeCheckout({pool,load,env,stripe,frontendOrigin,mode='
     if(!['checkout.session.completed','checkout.session.expired','checkout.session.async_payment_succeeded','checkout.session.async_payment_failed'].includes(event.type))return;
     const session=event.data?.object;
     if(!validSession(session?.id)||session.metadata?.defstar_mode!==mode)return;
-    await apply(await stripe.retrieve(session.id));
+    const result=await apply(await stripe.retrieve(session.id));
+    // Payment is committed before email delivery. A failed notification must
+    // not undo or fail the verified reservation. Reconciliation retries it.
+    if(live&&result?.confirmed&&confirmationWorker?.configured)try{
+      const {rows:[reservation]}=await pool.query('SELECT id FROM defstar.reservations WHERE reference=$1',[result.reference]);
+      if(reservation)await confirmationWorker.process(reservation.id);
+    }catch{console.error('Guest confirmation queue unavailable');}
   }
   async function reconcile(){
     const {rows}=await pool.query("SELECT session_id FROM defstar.stripe_checkouts WHERE state IN ('open','review') AND session_id IS NOT NULL AND provider_mode=$1 ORDER BY expires_at LIMIT 100",[mode]);

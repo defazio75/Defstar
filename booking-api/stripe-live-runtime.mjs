@@ -7,6 +7,8 @@ import {OWNER_TEST_CONFIGURATION} from './owner-live-test.mjs';
 import {prepareLodgingTax,manualLodgingTaxQuote} from './live-lodging-tax.mjs';
 import {createStripeCheckout} from './db/stripe-checkout.mjs';
 import {createSecurityWorker} from './db/security-authorization.mjs';
+import {confirmationConfig} from './confirmation-email.mjs';
+import {createConfirmationWorker} from './db/confirmation-outbox.mjs';
 import {liveRoutes} from './stripe-live-routes.mjs';
 export async function prepareLiveRuntime({pool,load,env=process.env,fetcher=fetch}){
   const config=liveStripeConfig(env);
@@ -24,11 +26,14 @@ export async function prepareLiveRuntime({pool,load,env=process.env,fetcher=fetc
   // Only an explicitly approved, authenticated operator pilot may start live
   // sessions. Public guest checkout remains disabled.
   const startsEnabled=Boolean(config.privateCheckoutEnabled&&securityEnabled&&preflight.chargesEnabled===true&&lodgingTax?.taxQuote);
+  const emailConfig=confirmationConfig(env);
+  const confirmationWorker=createConfirmationWorker({pool,config:emailConfig});
+  preflight.confirmationEmailConfigured=Boolean(emailConfig);
   const checkout=createStripeCheckout({pool,load,env,stripe,frontendOrigin:'https://defstarmanagement.com',mode:'live',
-    taxQuote:ownerTestEnabled?manualLodgingTaxQuote:startsEnabled?lodgingTax.taxQuote:null,paymentConfiguration:ownerTestEnabled?OWNER_TEST_CONFIGURATION:startsEnabled?env.STRIPE_LIVE_PAYMENT_CONFIGURATION:null,ownerTestOnly:ownerTestEnabled});
+    taxQuote:ownerTestEnabled?manualLodgingTaxQuote:startsEnabled?lodgingTax.taxQuote:null,paymentConfiguration:ownerTestEnabled?OWNER_TEST_CONFIGURATION:startsEnabled?env.STRIPE_LIVE_PAYMENT_CONFIGURATION:null,ownerTestOnly:ownerTestEnabled,confirmationWorker});
   const security=createSecurityWorker({pool,stripe:securityStripe,mode:'live',extendedAuthorization:env.STRIPE_LIVE_EXTENDED_AUTH_VERIFIED==='true'});
   const routes=liveRoutes({checkout,security,webhookSecret:env.STRIPE_LIVE_WEBHOOK_SECRET,startsEnabled:startsEnabled||ownerTestEnabled,ownerTestOnly:ownerTestEnabled,operatorToken:ownerTestEnabled?config.ownerTest.code:startsEnabled?env.STRIPE_LIVE_OPERATOR_TOKEN:null});
   preflight.privateCheckoutEnabled=startsEnabled;
   preflight.ownerTestEnabled=ownerTestEnabled;
-  return {preflight,routes,taxQuote:lodgingTax?.taxQuote??null,reconcile:async()=>{await checkout.reconcile();if(securityEnabled)await security.run();}};
+  return {preflight,routes,taxQuote:lodgingTax?.taxQuote??null,reconcile:async()=>{try{await checkout.reconcile();if(securityEnabled)await security.run();}finally{try{await confirmationWorker.run();}catch{console.error('Guest confirmation queue unavailable');}}}};
 }

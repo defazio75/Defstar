@@ -1,0 +1,62 @@
+// This module is server-only. Arrival details and provider credentials never
+// enter the static site or public guest-result payload.
+const slugs=['nickel-plate-beach-cottage','nickel-plate-beach-house'];
+const origin='https://defstarmanagement.com';
+const photos={
+  'nickel-plate-beach-cottage':'/images/properties/beach-cottage-1.webp',
+  'nickel-plate-beach-house':'/images/properties/beach-house-1.webp',
+};
+const escape=value=>String(value??'').replace(/[&<>"']/g,s=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
+const money=cents=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(cents/100);
+const date=value=>new Intl.DateTimeFormat('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric',timeZone:'UTC'}).format(new Date(value+'T00:00:00Z'));
+const email=value=>typeof value==='string'&&/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(value);
+const validText=value=>typeof value==='string'&&value.trim().length>0&&value.length<=2500;
+export function confirmationConfig(env=process.env){
+  if(env.DEFSTAR_CONFIRMATION_EMAIL_ENABLED!=='true')return null;
+  try{
+    const key=env.RESEND_API_KEY?.trim(),from=env.DEFSTAR_CONFIRMATION_FROM?.trim(),replyTo=env.DEFSTAR_CONFIRMATION_REPLY_TO?.trim();
+    const arrival=JSON.parse(env.DEFSTAR_ARRIVAL_INSTRUCTIONS_JSON||'null');
+    if(!key||!email(from)||!email(replyTo)||!arrival||!slugs.every(slug=>['address','parking','entry'].every(field=>validText(arrival[slug]?.[field]))))return null;
+    return {key,from,replyTo,arrival};
+  }catch{return null;}
+}
+export function confirmationMessage(row,config){
+  if(!email(row.recipient)||!photos[row.property_slug]||!config.arrival[row.property_slug])throw Error('Confirmation data incomplete');
+  const instructions=config.arrival[row.property_slug],terms=row.terms||{};
+  const arrival=terms.arrival||'4:00 PM',departure=terms.departure||'10:00 AM';
+  const count=Math.round((Date.parse(row.check_out)-Date.parse(row.check_in))/86400000);
+  const summary=[
+    ['Reservation number',row.reference],['Property',row.name],
+    ['Check-in',date(row.check_in)+' · '+arrival+' Eastern'],
+    ['Check-out',date(row.check_out)+' · '+departure+' Eastern'],
+    ['Stay',count+' '+(count===1?'night':'nights')+' · '+row.guests+' '+(row.guests===1?'guest':'guests')+' · '+(row.bringing_pets?'Pets included':'No pets')],
+  ];
+  const charges=[['Nightly lodging',money(row.lodging_cents)]];
+  if(row.discount_cents)charges.push(['Discount','−'+money(row.discount_cents)]);
+  charges.push(['Cleaning fee',row.cleaning_cents?money(row.cleaning_cents):'Waived']);
+  if(row.pet_fee_cents)charges.push(['Pet fee',money(row.pet_fee_cents)]);
+  if(Array.isArray(row.tax_snapshot?.items)&&row.tax_snapshot.items.length)for(const item of row.tax_snapshot.items)charges.push([item.name,money(item.cents)]);
+  else charges.push(['Lodging taxes',money(row.tax_cents)]);
+  charges.push(['Total paid',money(row.amount_cents)]);
+  const security=row.security_required_cents?money(row.security_required_cents)+' separate temporary authorization near check-in; planned release 48 hours after checkout, subject to your rental agreement.':'Waived — no separate authorization required.';
+  const rules=['Quiet hours: '+(terms.quietHours||'10:00 PM–8:00 AM')+'.','No parties, indoor smoking or vaping. Registered guests only.','Keep shared driveway clear. Keep access instructions private.','At checkout, remove personal belongings, dispose of trash in designated bins, and wash or load used dishes.'];
+  if(row.bringing_pets)rules.push('Supervise pets and clean up after them.');
+  const pairsToText=pairs=>pairs.map(([k,v])=>k+': '+v).join('\n');
+  const arrivalPairs=[['Address',instructions.address],['Parking',instructions.parking],['Entry / check-in',instructions.entry]];
+  if(validText(instructions.extra))arrivalPairs.push(['Additional information',instructions.extra]);
+  const text='Thank you for your reservation!\nYour reservation is confirmed and paid. We look forward to welcoming you.\n\nYOUR STAY\n'+pairsToText(summary)+'\n\nARRIVAL INSTRUCTIONS\n'+pairsToText(arrivalPairs)+'\n\nPAYMENT SUMMARY\n'+pairsToText(charges)+'\nSecurity authorization: '+security+'\n\nHOUSE RULES\n'+rules.join('\n')+'\n\nQuestions? Reply to this email or call (312) 391-8202. Please include your reservation number.\nDefStar Management · '+origin;
+  const table=pairs=>'<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="border-collapse:collapse">'+pairs.map(([k,v])=>'<tr><td style="padding:10px 0;color:#667781;border-bottom:1px solid #e6e8e8;font-size:14px;vertical-align:top;overflow-wrap:anywhere;width:35%">'+escape(k)+'</td><td style="padding:10px 0 10px 12px;color:#14242c;font-size:14px;font-weight:600;border-bottom:1px solid #e6e8e8;overflow-wrap:anywhere;white-space:pre-line">'+escape(v)+'</td></tr>').join('')+'</table>';
+  const block=(heading,body)=>'<tr><td style="padding:23px 26px;border-top:1px solid #e6e8e8;background:#fff"><h2 style="margin:0 0 12px;color:#123847;font-size:19px">'+escape(heading)+'</h2>'+body+'</td></tr>';
+  const html='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Reservation confirmed</title></head><body style="margin:0;padding:0;background:#f3efe8;font-family:Arial,sans-serif;color:#14242c"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3efe8"><tr><td align="center" style="padding:24px 10px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;border-collapse:collapse;background:white"><tr><td style="background:#123847;color:white;padding:26px"><p style="font-size:12px;letter-spacing:1.5px;margin:0 0 14px;font-weight:bold">DEFSTAR MANAGEMENT</p><h1 style="font-size:28px;line-height:1.2;margin:0 0 12px">Thank you for your reservation!</h1><p style="margin:0;font-size:16px;line-height:1.5;color:#e5f3ee">Your reservation is confirmed and paid. We look forward to welcoming you.</p></td></tr><tr><td><img width="600" alt="'+escape(row.name)+'" src="'+origin+photos[row.property_slug]+'" style="width:100%;max-width:600px;display:block;height:auto"></td></tr>'+block('Your stay',table(summary))+block('Arrival instructions',table(arrivalPairs)+ '<p style="line-height:1.6;color:#667781;font-size:14px">Please keep private access instructions secure. Contact us if you have any questions before arrival.</p>')+block('Payment summary',table(charges)+'<p style="line-height:1.6;color:#667781;font-size:14px"><strong>Security authorization:</strong> '+escape(security)+'</p>')+block('House rules & checkout','<ul style="padding-left:18px;font-size:14px;line-height:1.6;color:#475964">'+rules.map(rule=>'<li>'+escape(rule)+'</li>').join('')+'</ul>')+block('Need assistance?','<p style="line-height:1.6;font-size:14px">Reply to this email or call <a href="tel:+13123918202" style="color:#1d6e86">(312) 391-8202</a>. Please include your reservation number.</p><a href="'+origin+'" style="color:#1d6e86;font-weight:bold">DefStar Management</a>')+'</table></td></tr></table></body></html>';
+  return {from:'DefStar Management <'+config.from+'>',to:[row.recipient],reply_to:config.replyTo,subject:'Your DefStar reservation is confirmed — '+row.name,text,html};
+}
+export function resendSender(config,fetcher=fetch){
+  return async(payload,dedupeKey)=>{
+    const response=await fetcher('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+config.key,'Content-Type':'application/json','Idempotency-Key':dedupeKey},body:JSON.stringify(payload),signal:AbortSignal.timeout(8000)});
+    // Do not log provider errors: they can contain private email addresses.
+    if(!response.ok)throw Error('Email provider did not accept message');
+    const result=await response.json();
+    if(typeof result.id!=='string'||!result.id||result.id.length>200)throw Error('Email provider response could not be verified');
+    return result.id;
+  };
+}

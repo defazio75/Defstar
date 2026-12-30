@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
+import {createConfirmationWorker,confirmationStatus} from '../confirmation-outbox.mjs';
 import {createStripeCheckout} from '../stripe-checkout.mjs';
 import {createSecurityWorker} from '../security-authorization.mjs';
 import {properties} from '../../rates.mjs';
@@ -14,7 +15,7 @@ import {AGREEMENT_VERSION} from '../../../data/rental-agreement.mjs';
 import {SECURITY_CONSENT_VERSION} from '../../security-consent.mjs';
 import {manualLodgingTaxQuote,MANUAL_LODGING_TAX_MODE} from '../../live-lodging-tax.mjs';
 const db=new PGlite();
-for(const name of ['001_reservations.sql','002_checkout_holds.sql','003_stripe_checkout.sql','004_live_stripe.sql'])await db.exec(await readFile(new URL('../migrations/'+name,import.meta.url),'utf8'));
+for(const name of ['001_reservations.sql','002_checkout_holds.sql','003_stripe_checkout.sql','004_live_stripe.sql','005_confirmation_email.sql'])await db.exec(await readFile(new URL('../migrations/'+name,import.meta.url),'utf8'));
 let last=Promise.resolve();
 const pool={query:(sql,args)=>db.query(sql,args),connect:async()=>{let release;const previous=last;last=new Promise(r=>release=r);await previous;return {query:(sql,args)=>db.query(sql,args),release};}};
 const slug='nickel-plate-beach-house',today=propertyToday();
@@ -147,7 +148,25 @@ test('owner-only live test uses a single $1 payment, no authorization, and canno
  assert.equal(guest.booking.propertySlug,'nickel-plate-beach-cottage');assert.equal(guest.booking.checkIn,(a.status==='fulfilled'?req.start:other.start));
  assert.equal(guest.booking.securityAuthorizationCents,0);assert.equal(guest.booking.cleaningCents,0);assert.equal(guest.booking.taxCents,7);
  assert.equal(guest.booking.terms.arrival,'4:00 PM');assert.equal(guest.booking.terms.departure,'10:00 AM');
- assert.equal(guest.booking.email,undefined);assert.equal(guest.checkoutUrl,undefined);
+ assert.equal(guest.booking.email,undefined);assert.equal(guest.checkoutUrl,undefined);assert.equal(guest.emailStatus,'not_configured');
+ const queued=(await db.query("SELECT * FROM defstar.email_outbox WHERE reservation_id=$1",[record.id])).rows;
+ assert.equal(queued.length,1);assert.equal(queued[0].status,'pending');
+ const config={from:'info@example.invalid',replyTo:'info@example.invalid',arrival:{'nickel-plate-beach-cottage':{address:'Synthetic address',parking:'Synthetic parking',entry:'Synthetic entry <parking>'}}};
+ let attempts=0,firstPayload;
+ const worker=createConfirmationWorker({pool,config,send:async(payload,key)=>{
+   attempts++;assert.equal(key,'guest-confirmation:'+result.reference);assert.equal(payload.to[0],'test@example.invalid');
+   assert.ok(payload.text.includes('Synthetic address'));assert.ok(payload.html.includes('Synthetic entry &lt;parking&gt;'));
+   assert.ok(payload.text.includes('Total paid: $1.00'));assert.ok(payload.text.includes('Waived'));
+   if(attempts===1){firstPayload=payload;throw Error('lost response');}
+   assert.deepEqual(payload,firstPayload);return 'fixture-message-id';
+ }});
+ await worker.process(record.id);assert.equal(await confirmationStatus(pool,record.id),'pending');
+ assert.equal(await worker.process(record.id),false);
+ await db.query("UPDATE defstar.email_outbox SET next_attempt_at=now()-interval '1 second' WHERE id=$1",[queued[0].id]);
+ await worker.process(record.id);assert.equal(await confirmationStatus(pool,record.id),'sent');
+ assert.equal(await worker.process(record.id),false);assert.equal(attempts,2);
+ const sent=await ownerCheckout.guestResult(key);assert.equal(sent.emailStatus,'sent');assert.equal(sent.booking.address,undefined);
+ 
  assert.equal((await ownerCheckout.guestResult(key,{cancel:true})).confirmed,true);
  await assert.rejects(ownerCheckout.guestResult('a'.repeat(64)),/No matching checkout/);
  await assert.rejects(ownerCheckout.guestResult(result.reference),/No matching checkout/);

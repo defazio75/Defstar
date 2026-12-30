@@ -541,3 +541,32 @@ Exact property addresses, private access instructions, and confirmation
 email delivery remain separate work. The page does not promise an email
 has been sent. Public checkout activation and security authorization
 configuration are unchanged by this release.
+
+### Transactional guest confirmation email (Resend)
+
+New verified live payments enqueue one guest confirmation transactionally
+with the paid reservation. Sandbox payments do not enqueue or send email;
+previously confirmed bookings are not automatically backfilled. The outbox
+uses a lease, retries and a stable Resend idempotency key with an immutable
+request payload. It stops automatic delivery attempts before the provider's
+24-hour idempotency window expires. Review persistent failures manually.
+The browser shows email sent only after the provider accepts the message,
+and never exposes its email address, payload, or private access instructions.
+Provider acceptance does not guarantee inbox delivery; bounce webhooks are
+a separate future improvement.
+
+Production settings on the booking API only (not on the static site):
+- `RESEND_API_KEY`: domain-scoped sending-only API key, stored as a Render secret.
+- `DEFSTAR_CONFIRMATION_FROM`: verified sender email; use info@defstarmanagement.com.
+- `DEFSTAR_CONFIRMATION_REPLY_TO`: monitored address (verify forwarding first).
+- `DEFSTAR_ARRIVAL_INSTRUCTIONS_JSON`: object keyed by each property slug,
+  each containing the actual `address`, `parking`, and `entry` strings;
+  optional `extra` string. Do not store permanent access codes in Git.
+- `DEFSTAR_CONFIRMATION_EMAIL_ENABLED=true`: set only after the above
+  are configured and the domain is verified. Defaults off.
+
+The runtime sends via the Resend HTTPS API. The free Render service may sleep;
+the webhook and guest confirmation request trigger delivery when awake,
+and background reconciliation retries while awake. The payment remains
+confirmed even if the email provider fails. This release does not enable
+public payment starts or alter the security authorization configuration.
