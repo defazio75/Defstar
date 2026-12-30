@@ -32,3 +32,19 @@ test('Resend uses its HTTPS endpoint and stable idempotency header, reports acce
   await assert.rejects(resendSender(config,async()=>({ok:false}))(payload,'fixture-dedupe'),/did not accept/);
   await assert.rejects(resendSender(config,async()=>({ok:true,json:async()=>({})}))(payload,'fixture-dedupe'),/could not be verified/);
 });
+
+test('arrival guide includes only the booked address, directions, parking diagram, shared manual and Wi-Fi',()=>{
+  const jpeg=Buffer.from([255,216,255,217]).toString('base64');
+  const cfg=confirmationConfig({...env,
+    DEFSTAR_ARRIVAL_INSTRUCTIONS_JSON:JSON.stringify({...arrival,'nickel-plate-beach-cottage':{...arrival['nickel-plate-beach-cottage'],directions:'Fixture directions',parking:'Fixture blue parking'}}),
+    DEFSTAR_HOUSE_MANUAL_JSON:JSON.stringify([{title:'Heating',body:'Close windows & doors.'}]),
+    DEFSTAR_WIFI_NETWORK:'Fixture Network',DEFSTAR_WIFI_PASSWORD:'fixture-wifi',
+    DEFSTAR_PARKING_IMAGE_PARTS:'2',DEFSTAR_PARKING_IMAGE_01:jpeg.slice(0,4),DEFSTAR_PARKING_IMAGE_02:jpeg.slice(4),
+  });
+  assert.ok(cfg);
+  const payload=confirmationMessage({recipient:'guest@example.invalid',property_slug:'nickel-plate-beach-cottage',name:'Fixture Cottage',reference:'DS-FIXTURE',check_in:'2027-01-01',check_out:'2027-01-02',guests:2,bringing_pets:false,lodging_cents:10000,discount_cents:0,cleaning_cents:13500,pet_fee_cents:0,tax_cents:700,amount_cents:24200,security_required_cents:25000,terms:{}},cfg);
+  assert.ok(payload.text.includes('Fixture directions'));assert.ok(payload.text.includes('Fixture blue parking'));
+  assert.ok(!payload.text.includes('Fixture address two'));assert.ok(payload.html.includes('cid:defstar-parking'));assert.equal(payload.attachments[0].content,jpeg);
+  assert.ok(payload.html.includes('Close windows &amp; doors.'));assert.ok(payload.html.includes('Fixture Network'));assert.ok(payload.text.includes('fixture-wifi'));
+  assert.equal(confirmationConfig({...env,DEFSTAR_PARKING_IMAGE_PARTS:'1'}),null);
+});
