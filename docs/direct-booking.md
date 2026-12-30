@@ -644,3 +644,51 @@ are unaffected.
 Rotate the shared password via Render; this invalidates active sessions at
 redeploy. Keep owner/manager access private, and do not share the password
 with guests. The account is intentionally shared by owner and manager.
+
+### Outbound iCal feeds and manual reservation amendments
+
+The dashboard now includes a property-specific Airbnb calendar connection
+section. The booking API serves `/v1/ical/<property-slug>/<token>.ics` as a
+standard date-only iCalendar response with exclusive checkout dates, stable
+opaque event UIDs, generic Unavailable summaries and no guest, payment,
+address, or access data. A separate 256-bit hexadecimal
+`DEFSTAR_ICAL_EXPORT_SECRET` is configured in the private API environment;
+HMAC-derived per-property capability links appear only in the authenticated
+dashboard. Treat the links like passwords (the recipient and hosting request
+logs may retain the URL); rotating the secret invalidates both and requires
+reconnecting the Airbnb calendars. Valid feeds return 503 when the database
+is unavailable rather than a misleading empty calendar.
+
+The feeds contain future/current confirmed local direct, phone, manual and
+owner stays and local maintenance blocks, not upstream Airbnb/OTA records
+or unpaid checkout holds. Cancelling a local reservation or releasing a
+manual block removes its event from the next export. Import each link to the
+matching Airbnb listing and refresh to verify dates; the integration remains
+polling-based and can lag. Echoed unavailability in the inbound Airbnb feed
+is retained conservatively until Airbnb refreshes rather than assuming open
+dates. Do not turn on unrestricted public booking until channel
+synchronization and conflict procedures have been verified.
+
+Authorized shared-dashboard operators can edit guest contact, guest count
+within capacity, and private notes; the original agreement and financial
+snapshots remain immutable. An upcoming confirmed local booking can move to
+new available dates of the same duration with operator-recorded guest
+approval, if no unresolved or scheduled security authorization exists. The
+server checks a fresh Airbnb feed, locks the property, excludes only the
+booking's own occupied nights and checks other reservations and blocks.
+Dates may conservatively remain blocked by an upstream feed echo, and
+external channel stays must be changed at the source. Recheck the rental
+agreement/guest communications and handle financial adjustments manually.
+Amendments use optimistic version checks and leave an audit event.
+
+The explicit manual cancellation action is restricted to upcoming confirmed
+local bookings; held/unresolved payments, external reservations, completed
+stays and unresolved security authorizations cannot be cancelled by it.
+Operators attest that applicable refunds have been handled independently in
+Stripe (or no refund is due). The transaction marks the reservation cancelled,
+releases its occupied nights, prevents scheduled but unstarted authorizations,
+and records an audit event. It never writes a fictitious Stripe refund,
+initiates a charge/refund or sends cancellation email. Original payment
+records remain intact; Stripe refund ledger synchronization and revised guest
+agreement/notifications are separate future work. The dashboard still requires
+the shared password for all amendment endpoints.

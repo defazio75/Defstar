@@ -1,10 +1,12 @@
 // Private shared-password dashboard. Never expose credentials, guest records or
-// calendar feed URLs in static files, URLs, logs or unauthenticated responses.
+// private inbound feed URLs or outbound capabilities in static files or unauthenticated responses.
 import {createHash,randomBytes,randomUUID,timingSafeEqual} from 'node:crypto';
 import {properties} from './rates.mjs';
 import {propertyToday} from '../data/booking-dates.mjs';
 import {nextDay,nightsBetween} from '../data/stay-dates.mjs';
 import {localAvailability,expireHolds} from './db/inventory.mjs';
+import {calendarExportLinks} from './calendar-export.mjs';
+import {reservationAdmin} from './admin-reservations.mjs';
 const hash=value=>createHash('sha256').update(value).digest('hex');
 const matches=(a,b)=>timingSafeEqual(Buffer.from(hash(a),'hex'),Buffer.from(hash(b),'hex'));
 const sessionLength=4*60*60*1000;
@@ -15,13 +17,13 @@ const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const error=(status,message)=>Object.assign(Error(message),{status});
 async function readBody(req){
   const chunks=[];let size=0;
-  for await(const chunk of req){size+=chunk.length;if(size>2048)throw error(413,'Request too large.');chunks.push(chunk);}
+  for await(const chunk of req){size+=chunk.length;if(size>8192)throw error(413,'Request too large.');chunks.push(chunk);}
   try{const data=JSON.parse(Buffer.concat(chunks).toString('utf8'));if(!data||typeof data!=='object'||Array.isArray(data))throw Error();return data;}
   catch{throw error(400,'Invalid request.');}
 }
 const reservationsSQL=`
 SELECT r.reference,r.property_slug,r.source,r.state,r.check_in::text,r.check_out::text,r.guests,r.bringing_pets,
- g.full_name AS guest_name,g.email AS guest_email,g.phone AS guest_phone,
+ g.full_name AS guest_name,g.email AS guest_email,g.phone AS guest_phone,r.internal_notes,r.updated_at::text AS version,
  r.lodging_cents,r.cleaning_cents,r.pet_fee_cents,r.discount_cents,r.tax_cents,r.total_due_cents,r.security_required_cents,
  coalesce(pay.paid,0)::int AS paid_cents,coalesce(pay.refunded,0)::int AS refunded_cents,
  security.status AS security_status,
@@ -39,6 +41,7 @@ export function createAdminRoutes({pool,load,env=process.env,now=()=>Date.now()}
   // permit the public property address as a password or a short PIN.
   if(typeof password!=='string'||password.length<16||password.length>128)return null;
   const sessions=new Map();
+  const amendments=reservationAdmin({pool,load,now});
   let loginWindow=0,failures=0;
   function clean(){for(const [key,s] of sessions)if(s.expiry<=now())sessions.delete(key);}
   function requireSession(req){
@@ -66,7 +69,7 @@ export function createAdminRoutes({pool,load,env=process.env,now=()=>Date.now()}
         localBlocks:blockRows.filter(b=>b.property_slug===slug)};
     }));
     // iCal records are date-only, deliberately not represented as paid reservations.
-    return {today:propertyToday(new Date(now())),start,end,reservations,properties:result,truncated:rows.length>500};
+    return {today:propertyToday(new Date(now())),start,end,reservations,properties:result,calendarExportLinks:calendarExportLinks(env),truncated:rows.length>500};
   }
   async function blockDates(input){
     const {slug,start,end}=input;
@@ -121,6 +124,8 @@ export function createAdminRoutes({pool,load,env=process.env,now=()=>Date.now()}
       const key=requireSession(req);
       if(action==='logout'&&req.method==='POST'){sessions.delete(key);return send(200,{ok:true});}
       if(action==='dashboard'&&req.method==='GET')return send(200,await getDashboard(url));
+      if(action==='edit-reservation'&&req.method==='POST')return send(200,await amendments.edit(await readBody(req)));
+      if(action==='cancel-reservation'&&req.method==='POST')return send(200,await amendments.cancel(await readBody(req)));
       if(action==='block'&&req.method==='POST')return send(200,await blockDates(await readBody(req)));
       if(action==='release-block'&&req.method==='POST')return send(200,await releaseBlock(await readBody(req)));
       return send(404,{error:'Not found.'});

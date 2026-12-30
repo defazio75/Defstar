@@ -7,8 +7,9 @@ import { createCalendarLoader, isBlocked } from './ical.mjs';
 import { localAvailability } from './db/inventory.mjs';
 import { buildQuote } from './quote.mjs';
 import {createAdminRoutes} from './admin-routes.mjs';
+import {verifyCalendarPath,exportCalendar} from './calendar-export.mjs';
 const origins=new Set(['https://defstarmanagement.com','https://www.defstarmanagement.com']);
-export function createServer({load=createCalendarLoader(),readLocal=async()=>[],todayFn=propertyToday,env=process.env,preview=null,getLiveRoutes=()=>null,getAdminRoutes=()=>null}={}) {
+export function createServer({load=createCalendarLoader(),readLocal=async()=>[],todayFn=propertyToday,env=process.env,preview=null,getLiveRoutes=()=>null,getAdminRoutes=()=>null,getExportPool=()=>null}={}) {
   // Merge date-only inventory sources. A failure in either source makes
   // availability unverified, not open; quotes can still estimate pricing.
   async function combinedCalendar(slug,property,today,limit) {
@@ -27,6 +28,18 @@ export function createServer({load=createCalendarLoader(),readLocal=async()=>[],
       if(req.method==='GET' && url.pathname==='/healthz') return send(200,{ok:true});
       if(origin && !allowed) return send(403,{error:'Origin not allowed'});
       if(req.method==='OPTIONS'){res.setHeader('Access-Control-Allow-Methods','GET, POST, OPTIONS');res.setHeader('Access-Control-Allow-Headers','Content-Type, Authorization');res.writeHead(204);return res.end();}
+      if(!preview && url.pathname.startsWith('/v1/ical/')){
+        const slug=verifyCalendarPath(url.pathname,env);
+        if(!slug)return send(404,{error:'Calendar not found'});
+        if(!['GET','HEAD'].includes(req.method))return send(405,{error:'Method not allowed'});
+        // Never return an empty availability feed because the DB is starting
+        // or temporarily unavailable: consumers must treat a 503 as failure.
+        const pool=getExportPool();
+        if(!pool){res.setHeader('Retry-After','30');return send(503,{error:'Calendar temporarily unavailable'});}
+        const calendar=await exportCalendar(pool,slug,todayFn());
+        res.writeHead(200,{'Content-Type':'text/calendar; charset=utf-8','Content-Disposition':'inline; filename="defstar-availability.ics"','X-Robots-Tag':'noindex, nofollow','Referrer-Policy':'no-referrer'});
+        return res.end(req.method==='HEAD'?undefined:calendar);
+      }
       if(preview && url.pathname.startsWith('/v1/stripe-test/'))return await preview.handle(req,url,send);
       if(!preview && url.pathname.startsWith('/v1/admin/')){const admin=getAdminRoutes();return admin?await admin.handle(req,url,send):send(503,{error:'Dashboard is not configured or is starting. Please try again.'});}
       if(!preview && url.pathname.startsWith('/v1/stripe-live/')){const live=getLiveRoutes();return live?await live.handle(req,url,send):req.method==='GET'&&url.pathname==='/v1/stripe-live/availability'?send(200,{mode:'disabled'}):send(503,{error:'Live Stripe is not configured'});}
@@ -55,7 +68,7 @@ if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
  const load=createCalendarLoader();
  // Keep the read-only public API available while initializing. If the local
  // inventory database is unavailable, do not advertise any night as verified.
- const server=createServer({load,getLiveRoutes:()=>liveRuntime?.routes,getAdminRoutes:()=>adminRoutes,readLocal:async(slug,start,end)=>pool?localAvailability(pool,slug,start,end):null});
+ const server=createServer({load,getLiveRoutes:()=>liveRuntime?.routes,getAdminRoutes:()=>adminRoutes,getExportPool:()=>pool,readLocal:async(slug,start,end)=>pool?localAvailability(pool,slug,start,end):null});
  server.listen(Number(process.env.PORT)||10000,'0.0.0.0');
  async function initialize(){
    if(stopping||!process.env.DATABASE_URL)return;

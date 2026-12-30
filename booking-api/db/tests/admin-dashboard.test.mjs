@@ -15,7 +15,7 @@ const slug='nickel-plate-beach-cottage';
 const password='test-only-high-entropy-password';
 let unavailable=false;
 const load=async property=>unavailable?null:{time:Date.now(),ranges:property.calendarEnv==='COTTAGE_ICAL_URL'?[{start:day4,end:day5}]:[]};
-const admin=createAdminRoutes({pool,load,env:{DEFSTAR_ADMIN_PASSWORD:password}});
+const admin=createAdminRoutes({pool,load,env:{DEFSTAR_ADMIN_PASSWORD:password,DEFSTAR_ICAL_EXPORT_SECRET:'b'.repeat(64)}});
 const server=createServer({load,getAdminRoutes:()=>admin});
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const api='http://127.0.0.1:'+server.address().port+'/v1/admin/';
@@ -39,6 +39,7 @@ test('valid password opens session; dashboard shows authoritative payment, guest
   assert.equal(data.reservations.length,1);assert.equal(data.reservations[0].reference,res.reference);assert.equal(data.reservations[0].guest_email,'fixture@example.invalid');assert.equal(data.reservations[0].paid_cents,24200);
   assert.equal(data.reservations[0].security_required_cents,25000);
   assert.equal(data.reservations[0].provider_reference,undefined);assert.equal(data.reservations[0].id,undefined);
+  assert.equal(Object.keys(data.calendarExportLinks).length,2);
   assert.deepEqual(data.properties.find(p=>p.slug===slug).externalRanges,[{start:day4,end:day5}]);
   assert.equal((await call('dashboard?start=invalid&end='+day5,{token})).status,400);
 });
@@ -63,5 +64,34 @@ test('only dashboard blocks can be removed and each block mutation has an audit 
   assert.equal((await call('release-block',{token,body:{id:blockId}})).status,404);
   assert.equal((await call('logout',{token,body:{}})).status,200);
   assert.equal((await call(range,{token})).status,401);
+});
+test('admin edits stay details with permission, audit, conflict guard and preserved payment snapshots',async()=>{
+  const login=await call('login',{body:{password}});token=(await login.json()).token;
+  const read=async()=> (await (await call(range,{token})).json()).reservations.find(r=>r.reference===res.reference);
+  const before=await read();assert.ok(before.version);
+  const input={reference:res.reference,version:before.version,name:'Updated Fixture',email:'updated@example.invalid',phone:'555-0102',notes:'Refund handled separately if required.',guests:3,start:tomorrow,end:day2,reason:'Guest approved count and corrected email',agreed:true};
+  assert.equal((await call('edit-reservation',{body:input})).status,401);
+  assert.equal((await call('edit-reservation',{token,body:{...input,version:'stale'}})).status,409);
+  assert.equal((await call('edit-reservation',{token,body:{...input,guests:99}})).status,400);
+  assert.equal((await call('edit-reservation',{token,body:input})).status,200);
+  const changed=await read();assert.equal(changed.guest_name,'Updated Fixture');assert.equal(changed.guest_email,'updated@example.invalid');assert.equal(changed.guests,3);assert.equal(changed.paid_cents,24200);assert.equal(changed.internal_notes,input.notes);
+  // Move to a different available date of equal duration. A known Airbnb
+  // block rejects the request, and an unrelated local block is not overwritten.
+  assert.equal((await call('edit-reservation',{token,body:{...input,version:changed.version,start:day4,end:day5}})).status,409);
+  assert.equal((await call('edit-reservation',{token,body:{...input,version:changed.version,start:day3,end:day4}})).status,409);
+  assert.equal((await call('edit-reservation',{token,body:{...input,version:changed.version,start:day2,end:day3}})).status,200);
+  const moved=await read();assert.equal(moved.check_in,day2);assert.equal(moved.paid_cents,24200);
+  assert.equal((await localAvailability(pool,slug,tomorrow,day2)).length,0);
+  assert.equal((await localAvailability(pool,slug,day2,day3)).length,1);
+});
+test('cancel with explicit manual refund acknowledgement, release dates, never alter payment history',async()=>{
+  const read=async()=> (await (await call(range,{token})).json()).reservations.find(r=>r.reference===res.reference);
+  const before=await read(),input={reference:res.reference,version:before.version,reason:'Guest cancelled',manualRefundAcknowledged:true};
+  assert.equal((await call('cancel-reservation',{token,body:{...input,manualRefundAcknowledged:false}})).status,400);
+  assert.equal((await call('cancel-reservation',{token,body:input})).status,200);
+  const after=await read();assert.equal(after.state,'cancelled');assert.equal(after.paid_cents,24200);assert.equal(after.refunded_cents,0);
+  assert.equal((await localAvailability(pool,slug,day2,day3)).length,0);
+  const audit=(await db.query("SELECT event_type FROM defstar.reservation_events WHERE reservation_id=$1 AND actor='shared-dashboard' ORDER BY id",[res.id])).rows.map(x=>x.event_type);
+  assert.deepEqual(audit,['admin_reservation_amended','admin_reservation_amended','admin_reservation_cancelled']);
 });
 test.after(async()=>{await new Promise(resolve=>server.close(resolve));await db.close();});
