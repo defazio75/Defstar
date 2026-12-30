@@ -603,3 +603,44 @@ worker in this release. Before enabling guest email, implement and test
 reliable day-before scheduling (the free Render web service can sleep), or
 arrange manual day-before delivery. Keep email sending disabled until DNS,
 API key and the delivery workflow have been verified.
+
+### Private reservation management dashboard
+
+The static frontend route `/admin/` is deliberately not linked from the
+public website and is marked noindex/nofollow. Unlinked URLs are not security:
+the booking API authenticates every dashboard operation. A single shared
+high-entropy password is set in the existing booking API service's private
+`DEFSTAR_ADMIN_PASSWORD` environment variable (16–128 characters; use a
+randomly generated secret, never the property address). Do not put the
+password into NEXT_PUBLIC variables, source, URLs, logs, or chat. Render's
+environment dashboard is the private source for retrieving/rotating it.
+The project owner and manager share permissions; this does not distinguish
+individual actors. If a password is lost or a user leaves, rotate it.
+
+A successful sign-in returns a random 256-bit session capability with
+four-hour expiry; the server retains only its digest, and the browser keeps
+the token in memory rather than web storage. Sign-out revokes it; sleep,
+restart, refresh, deploy, or expiry may require signing in again. Wrong
+passwords are throttled. The API enforces the existing origin allowlist,
+explicit bearer authorization, bounded request bodies and no-store responses.
+No credentials, guest data, payment provider IDs, access codes or Wi-Fi
+details are embedded in the exported site.
+
+The dashboard queries real reservation records for the selected date range,
+including guest details, booking source/state, paid/refunded ledger totals,
+security and confirmation-email status. The calendar distinguishes direct
+reservations, payment holds, external Airbnb calendar blocks, local blocks,
+and unknown availability. Airbnb iCal feeds carry only date availability,
+not guest names or payment details. Unverified feeds never become open dates.
+The dashboard can create and release only its own direct-inventory calendar
+blocks; creation acquires the same property lock as checkout and checks a
+fresh upstream calendar plus local availability. Each mutation creates an
+audit entry. No Airbnb dates are changed and no funds are collected or
+refunded by dashboard actions. Refunds, paid-reservation changes/cancellations,
+individual owner accounts and outbound calendar synchronization remain
+separate future workflows. Existing public checkout/email/security flags
+are unaffected.
+
+Rotate the shared password via Render; this invalidates active sessions at
+redeploy. Keep owner/manager access private, and do not share the password
+with guests. The account is intentionally shared by owner and manager.
