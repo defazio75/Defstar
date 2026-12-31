@@ -1,5 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {confirmationMessage,resendSender} from '../confirmation-email.mjs';
+import {readEmailTemplates} from '../email-template-copy.mjs';
 
 export async function enqueueConfirmation(client,reservation){
   if(!reservation.email)throw Error('Confirmed reservation email missing');
@@ -36,7 +37,7 @@ export function createConfirmationWorker({pool,config,send=config?resendSender(c
         AND ($1::uuid IS NULL OR o.reservation_id=$1)
         ORDER BY o.created_at LIMIT 1 FOR UPDATE OF o SKIP LOCKED`,[reservationId]);
       if(!row){await client.query('COMMIT');return false;}
-      const payload=row.send_payload||confirmationMessage(row,config);
+      const payload=row.send_payload||confirmationMessage(row,{...config,templates:await readEmailTemplates(client)});
       lease=randomUUID();job={...row,send_payload:payload};
       await client.query(`UPDATE defstar.email_outbox SET status='sending',attempts=attempts+1,lease_token=$2,
         first_attempt_at=COALESCE(first_attempt_at,now()),next_attempt_at=now()+interval '2 minutes',send_payload=$3

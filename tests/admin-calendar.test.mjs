@@ -15,6 +15,7 @@ const exports={};
 const styles=new Proxy({}, {get:(_,name)=>name==='__esModule'?false:String(name)});
 new Function('require','exports','module',code)(name=>{
   if(name==='./dashboard.module.css')return styles;
+  if(name==='./operations')return {CleanersPanel:()=>null,SettingsPanel:()=>null};
   if(name==='../../data/booking-dates.mjs')return bookingDates;
   if(name==='../../data/stay-dates.mjs')return stayDates;
   return require(name);

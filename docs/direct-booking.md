@@ -692,3 +692,23 @@ initiates a charge/refund or sends cancellation email. Original payment
 records remain intact; Stripe refund ledger synchronization and revised guest
 agreement/notifications are separate future work. The dashboard still requires
 the shared password for all amendment endpoints.
+
+### Cleaning operations and email template settings
+
+Calendar connection links now live in the authenticated Settings tab. The Cleaners
+section shows Monday–Sunday turnover dates based on confirmed local reservations;
+inbound Airbnb calendar event end dates are **candidates to verify**, not confirmed
+guest checkouts. An exact maintenance echo or known reservation checkout is not
+duplicated. Saved cleaning tasks (including manually added tasks) and supply items
+are stored independently in Postgres; they do not change booking availability or
+payment records. Review saved tasks if a reservation is moved or cancelled. Supply
+items can be marked purchased or restored; recent purchased items remain visible.
+There is no separate cleaner-only sign-in in this release.
+
+Settings also exposes editable plain-text subject, headline, introduction, guest
+note and closing for confirmation and arrival templates. Preview uses synthetic
+booking details and sample access information. Actual amounts, dates, house rules,
+arrival instructions and door codes remain server-populated. The confirmation
+worker loads saved wording when it first creates a send payload and preserves
+that exact payload for retries. Editing does not send mail or enable either
+provider delivery or the pending scheduled arrival workflow.

@@ -7,6 +7,8 @@ import {nextDay,nightsBetween} from '../data/stay-dates.mjs';
 import {localAvailability,expireHolds} from './db/inventory.mjs';
 import {calendarExportLinks} from './calendar-export.mjs';
 import {reservationAdmin} from './admin-reservations.mjs';
+import {cleanersAdmin} from './admin-cleaners.mjs';
+import {emailTemplatesAdmin} from './admin-email-templates.mjs';
 const hash=value=>createHash('sha256').update(value).digest('hex');
 const matches=(a,b)=>timingSafeEqual(Buffer.from(hash(a),'hex'),Buffer.from(hash(b),'hex'));
 const sessionLength=4*60*60*1000;
@@ -47,6 +49,8 @@ export function createAdminRoutes({pool,load,env=process.env,now=()=>Date.now()}
   }
   const sessions=new Map();
   const amendments=reservationAdmin({pool,load,now});
+  const cleaners=cleanersAdmin({pool,load,now});
+  const emailTemplates=emailTemplatesAdmin({pool});
   let loginWindow=0,failures=0;
   function clean(){for(const [key,s] of sessions)if(s.expiry<=now())sessions.delete(key);}
   function requireSession(req){
@@ -146,6 +150,14 @@ export function createAdminRoutes({pool,load,env=process.env,now=()=>Date.now()}
       const key=requireSession(req);
       if(action==='logout'&&req.method==='POST'){sessions.delete(key);return send(200,{ok:true});}
       if(action==='dashboard'&&req.method==='GET')return send(200,await getDashboard(url));
+      if(action==='settings'&&req.method==='GET')return send(200,{calendarExportLinks:calendarExportLinks(env)});
+      if(action==='email-templates'&&req.method==='GET')return send(200,await emailTemplates.get());
+      if(action==='save-email-template'&&req.method==='POST')return send(200,await emailTemplates.save(await readBody(req)));
+      if(action==='preview-email-template'&&req.method==='POST')return send(200,emailTemplates.preview(await readBody(req)));
+      if(action==='cleaners'&&req.method==='GET')return send(200,await cleaners.week(url.searchParams.get('start')));
+      if(action==='save-cleaning'&&req.method==='POST')return send(200,await cleaners.saveTask(await readBody(req)));
+      if(action==='add-cleaning-supply'&&req.method==='POST')return send(200,await cleaners.addSupply(await readBody(req)));
+      if(action==='update-cleaning-supply'&&req.method==='POST')return send(200,await cleaners.setSupply(await readBody(req)));
       if(action==='reservations'&&req.method==='POST')return send(200,await listReservations(await readBody(req)));
       if(action==='edit-reservation'&&req.method==='POST')return send(200,await amendments.edit(await readBody(req)));
       if(action==='cancel-reservation'&&req.method==='POST')return send(200,await amendments.cancel(await readBody(req)));

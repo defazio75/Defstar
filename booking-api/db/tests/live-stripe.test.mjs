@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
+import {defaultEmailTemplates} from '../../email-template-copy.mjs';
 import {createConfirmationWorker,confirmationStatus} from '../confirmation-outbox.mjs';
 import {createStripeCheckout} from '../stripe-checkout.mjs';
 import {createSecurityWorker} from '../security-authorization.mjs';
@@ -15,7 +16,7 @@ import {AGREEMENT_VERSION} from '../../../data/rental-agreement.mjs';
 import {SECURITY_CONSENT_VERSION} from '../../security-consent.mjs';
 import {manualLodgingTaxQuote,MANUAL_LODGING_TAX_MODE} from '../../live-lodging-tax.mjs';
 const db=new PGlite();
-for(const name of ['001_reservations.sql','002_checkout_holds.sql','003_stripe_checkout.sql','004_live_stripe.sql','005_confirmation_email.sql'])await db.exec(await readFile(new URL('../migrations/'+name,import.meta.url),'utf8'));
+for(const name of ['001_reservations.sql','002_checkout_holds.sql','003_stripe_checkout.sql','004_live_stripe.sql','005_confirmation_email.sql','008_email_templates.sql'])await db.exec(await readFile(new URL('../migrations/'+name,import.meta.url),'utf8'));
 let last=Promise.resolve();
 const pool={query:(sql,args)=>db.query(sql,args),connect:async()=>{let release;const previous=last;last=new Promise(r=>release=r);await previous;return {query:(sql,args)=>db.query(sql,args),release};}};
 const slug='nickel-plate-beach-house',today=propertyToday();
@@ -152,15 +153,17 @@ test('owner-only live test uses a single $1 payment, no authorization, and canno
  const queued=(await db.query("SELECT * FROM defstar.email_outbox WHERE reservation_id=$1",[record.id])).rows;
  assert.equal(queued.length,1);assert.equal(queued[0].status,'pending');
  const config={from:'info@example.invalid',replyTo:'info@example.invalid',arrival:{'nickel-plate-beach-cottage':{address:'Synthetic address',parking:'Synthetic parking',entry:'Synthetic entry <parking>'}}};
+ await db.query("INSERT INTO defstar.email_templates(kind,copy) VALUES('confirmation',$1::jsonb)",[JSON.stringify({...defaultEmailTemplates.confirmation,subject:'Custom confirmation — {{property}}'})]);
  let attempts=0,firstPayload;
  const worker=createConfirmationWorker({pool,config,send:async(payload,key)=>{
-   attempts++;assert.equal(key,'guest-confirmation:'+result.reference);assert.equal(payload.to[0],'test@example.invalid');
+   attempts++;assert.match(payload.subject,/^Custom confirmation — /);assert.equal(key,'guest-confirmation:'+result.reference);assert.equal(payload.to[0],'test@example.invalid');
    assert.ok(payload.text.includes('day before check-in'));assert.ok(!payload.text.includes('Synthetic address'));assert.ok(!payload.html.includes('Synthetic entry'));
    assert.ok(payload.text.includes('Total paid: $1.00'));assert.ok(payload.text.includes('Waived'));
    if(attempts===1){firstPayload=payload;throw Error('lost response');}
    assert.deepEqual(payload,firstPayload);return 'fixture-message-id';
  }});
  await worker.process(record.id);assert.equal(await confirmationStatus(pool,record.id),'pending');
+ await db.query("UPDATE defstar.email_templates SET copy=$1::jsonb WHERE kind='confirmation'",[JSON.stringify({...defaultEmailTemplates.confirmation,subject:'Changed after first send attempt'})]);
  assert.equal(await worker.process(record.id),false);
  await db.query("UPDATE defstar.email_outbox SET next_attempt_at=now()-interval '1 second' WHERE id=$1",[queued[0].id]);
  await worker.process(record.id);assert.equal(await confirmationStatus(pool,record.id),'sent');
