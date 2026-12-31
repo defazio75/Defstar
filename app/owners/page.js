@@ -109,7 +109,7 @@ export default function OwnersPage() {
           <InquiryForm />
         </section>
       </main>
-      <footer className={styles.simpleFooter}><div><strong>DefStar Management</strong><span>Short-term &amp; mid-term rental management, FL</span></div><div>© {new Date().getFullYear()} DefStar Management</div></footer>
+      <Footer />
     </>
   );
 }
