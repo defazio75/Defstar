@@ -10,7 +10,7 @@ const React=require('react');
 const {transformSync}=require('next/dist/build/swc');
 const {renderToStaticMarkup}=require('react-dom/server');
 const source=await readFile(new URL('../app/admin/dashboard.js',import.meta.url),'utf8');
-const {code}=transformSync(source+'\nexport {Calendar};',{filename:'dashboard.jsx',jsc:{parser:{syntax:'ecmascript',jsx:true},transform:{react:{runtime:'automatic'}}},module:{type:'commonjs'}});
+const {code}=transformSync(source+'\nexport {Calendar,MonthNavigation};',{filename:'dashboard.jsx',jsc:{parser:{syntax:'ecmascript',jsx:true},transform:{react:{runtime:'automatic'}}},module:{type:'commonjs'}});
 const exports={};
 const styles=new Proxy({}, {get:(_,name)=>name==='__esModule'?false:String(name)});
 new Function('require','exports','module',code)(name=>{
@@ -19,7 +19,7 @@ new Function('require','exports','module',code)(name=>{
   if(name==='../../data/stay-dates.mjs')return stayDates;
   return require(name);
 },exports,{exports});
-const {Calendar}=exports;
+const {Calendar,MonthNavigation}=exports;
 const front='nickel-plate-beach-cottage',back='nickel-plate-beach-house';
 const frontBooking={property_slug:front,guest_name:'Front fixture',state:'confirmed',check_in:'2027-01-03',check_out:'2027-01-04'};
 const backBooking={property_slug:back,guest_name:'Back fixture',state:'confirmed',check_in:'2027-01-04',check_out:'2027-01-05'};
@@ -50,4 +50,19 @@ test('calendar toggle displays only the selected house and preserves correct dat
   button(tree,'Block dates').props.onClick();assert.deepEqual(blocks.pop(),[null,{slug:back}]);
   assert.match(renderToStaticMarkup(tree),/Nickel Plate Beach House/);
   assert.doesNotMatch(renderToStaticMarkup(tree),/Front fixture/);
+});
+
+
+test('month navigation lives inside the calendar and changes the month without changing the selected property',()=>{
+  const months=[];const month='2027-01';
+  const tree=Calendar({month,data,propertySlug:back,onMonthChange:m=>months.push(m),onPropertyChange:()=>{throw Error('Property changed unexpectedly')},onSelect:()=>{},onBlock:()=>{}});
+  const controls=find(tree,e=>e.type==='div'&&e.props.className==='calendarControls');
+  const nav=find(controls,e=>e.type===MonthNavigation);
+  assert.equal(nav.props.month,month);
+  const rendered=MonthNavigation(nav.props);
+  find(rendered,e=>e.props['aria-label']==='Previous month').props.onClick();
+  find(rendered,e=>e.props['aria-label']==='Next month').props.onClick();
+  assert.deepEqual(months,['2026-12','2027-02']);
+  assert.match(renderToStaticMarkup(tree),/January 2027/);
+  assert.equal(button(tree,'Back house').props['aria-pressed'],true);
 });
