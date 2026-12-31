@@ -12,7 +12,7 @@ for(const name of ['001_reservations.sql','002_checkout_holds.sql','003_stripe_c
 const pool={query:(...args)=>db.query(...args),connect:async()=>({query:(...args)=>db.query(...args),release(){}})};
 const today=propertyToday(),tomorrow=nextDay(today),day2=nextDay(tomorrow),day3=nextDay(day2),day4=nextDay(day3),day5=nextDay(day4);
 const slug='nickel-plate-beach-cottage';
-const password='test-only-high-entropy-password';
+const password='TenLetTers';
 let unavailable=false;
 const load=async property=>unavailable?null:{time:Date.now(),ranges:property.calendarEnv==='COTTAGE_ICAL_URL'?[{start:day4,end:day5}]:[]};
 const admin=createAdminRoutes({pool,load,env:{DEFSTAR_ADMIN_PASSWORD:password,DEFSTAR_ICAL_EXPORT_SECRET:'b'.repeat(64)}});
@@ -26,8 +26,9 @@ const {rows:[res]}=await db.query(`INSERT INTO defstar.reservations(property_slu
 await db.query("INSERT INTO defstar.payments(reservation_id,provider,kind,status,amount_cents,idempotency_key) VALUES($1,'stripe','full_payment','succeeded',24200,'fixture')",[res.id]);
 const range='dashboard?start='+today+'&end='+day5;
 let token,blockId;
-test('dashboard fails closed without configured strong password and denies anonymous or cross-origin access',async()=>{
+test('dashboard requires at least ten characters and denies anonymous or cross-origin access',async()=>{
   assert.equal(createAdminRoutes({pool,load,env:{DEFSTAR_ADMIN_PASSWORD:'short'}}),null);
+  assert.equal(createAdminRoutes({pool,load,env:{DEFSTAR_ADMIN_PASSWORD:'nineChars'}}),null);
   assert.equal((await call(range)).status,401);
   assert.equal((await call('block',{body:{slug,start:day2,end:day3}})).status,401);
   assert.equal((await call('login',{body:{password},origin:'https://untrusted.example.invalid'})).status,403);

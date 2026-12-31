@@ -37,9 +37,12 @@ SELECT r.reference,r.property_slug,r.source,r.state,r.check_in::text,r.check_out
  ORDER BY r.check_in,r.reference LIMIT 501`;
 export function createAdminRoutes({pool,load,env=process.env,now=()=>Date.now()}){
   const password=env.DEFSTAR_ADMIN_PASSWORD||'';
-  // A high-entropy shared secret is configured privately in Render. Don't
-  // permit the public property address as a password or a short PIN.
-  if(typeof password!=='string'||password.length<16||password.length>128)return null;
+  // The shared password is configured privately in Render. Use at least
+  // ten characters; the login rate limit still applies.
+  if(typeof password!=='string'||password.length<10||password.length>128){
+    console.warn('DefStar admin dashboard disabled: configure a password of 10–128 characters.');
+    return null;
+  }
   const sessions=new Map();
   const amendments=reservationAdmin({pool,load,now});
   let loginWindow=0,failures=0;
