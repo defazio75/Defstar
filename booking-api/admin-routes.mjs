@@ -9,6 +9,7 @@ import {calendarExportLinks} from './calendar-export.mjs';
 import {reservationAdmin} from './admin-reservations.mjs';
 import {cleanersAdmin} from './admin-cleaners.mjs';
 import {emailTemplatesAdmin} from './admin-email-templates.mjs';
+import {propertyDetailsAdmin} from './property-settings.mjs';
 const hash=value=>createHash('sha256').update(value).digest('hex');
 const matches=(a,b)=>timingSafeEqual(Buffer.from(hash(a),'hex'),Buffer.from(hash(b),'hex'));
 const sessionLength=4*60*60*1000;
@@ -51,6 +52,7 @@ export function createAdminRoutes({pool,load,env=process.env,now=()=>Date.now()}
   const amendments=reservationAdmin({pool,load,now});
   const cleaners=cleanersAdmin({pool,load,now});
   const emailTemplates=emailTemplatesAdmin({pool});
+  const propertyDetails=propertyDetailsAdmin({pool,env,now});
   let loginWindow=0,failures=0;
   function clean(){for(const [key,s] of sessions)if(s.expiry<=now())sessions.delete(key);}
   function requireSession(req){
@@ -150,6 +152,11 @@ export function createAdminRoutes({pool,load,env=process.env,now=()=>Date.now()}
       const key=requireSession(req);
       if(action==='logout'&&req.method==='POST'){sessions.delete(key);return send(200,{ok:true});}
       if(action==='dashboard'&&req.method==='GET')return send(200,await getDashboard(url));
+      if(action==='property-details'&&req.method==='GET')return send(200,await propertyDetails.get(url.searchParams.get('slug')));
+      if(action==='reveal-property-code'&&req.method==='POST')return send(200,await propertyDetails.reveal(await readBody(req)));
+      if(action==='save-door-code'&&req.method==='POST')return send(200,await propertyDetails.saveDoor(await readBody(req)));
+      if(action==='save-discount-code'&&req.method==='POST')return send(200,await propertyDetails.savePromo(await readBody(req)));
+      if(action==='rotate-owner-test'&&req.method==='POST')return send(200,await propertyDetails.rotateOwnerTest(await readBody(req)));
       if(action==='settings'&&req.method==='GET')return send(200,{calendarExportLinks:calendarExportLinks(env)});
       if(action==='email-templates'&&req.method==='GET')return send(200,await emailTemplates.get());
       if(action==='save-email-template'&&req.method==='POST')return send(200,await emailTemplates.save(await readBody(req)));

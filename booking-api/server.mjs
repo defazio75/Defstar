@@ -7,9 +7,11 @@ import { createCalendarLoader, isBlocked } from './ical.mjs';
 import { localAvailability } from './db/inventory.mjs';
 import { buildQuote } from './quote.mjs';
 import {createAdminRoutes} from './admin-routes.mjs';
+import {managedEnv,ownerTestUsed} from './property-settings.mjs';
+import {ownerTestConfig,ownerTestCodeMatches} from './owner-live-test.mjs';
 import {verifyCalendarPath,exportCalendar} from './calendar-export.mjs';
 const origins=new Set(['https://defstarmanagement.com','https://www.defstarmanagement.com']);
-export function createServer({load=createCalendarLoader(),readLocal=async()=>[],todayFn=propertyToday,env=process.env,preview=null,getLiveRoutes=()=>null,getAdminRoutes=()=>null,getExportPool=()=>null}={}) {
+export function createServer({load=createCalendarLoader(),readLocal=async()=>[],todayFn=propertyToday,env=process.env,preview=null,getLiveRoutes=()=>null,getAdminRoutes=()=>null,getExportPool=()=>null,requireManagedSettings=false}={}) {
   // Merge date-only inventory sources. A failure in either source makes
   // availability unverified, not open; quotes can still estimate pricing.
   async function combinedCalendar(slug,property,today,limit) {
@@ -56,7 +58,12 @@ export function createServer({load=createCalendarLoader(),readLocal=async()=>[],
         let input;try{input=JSON.parse(body);}catch{return send(400,{error:'Invalid request'});}
         if(!input || typeof input!=='object')return send(400,{error:'Invalid request'});
         const calendar=await combinedCalendar(slug,property,today,limit);
-        const quote=buildQuote({slug,property,start:input.start,end:input.end,guests:input.guests,bringingPets:input.bringingPets,code:input.code,today,calendar,env});
+        const pool=getExportPool();
+        if(requireManagedSettings&&!pool&&input.code)return send(503,{error:'Discounts temporarily unavailable. Please try again.'});
+        const pricingEnv=pool&&input.code?await managedEnv(pool,env):env;
+        let owner=null;try{owner=ownerTestConfig(pricingEnv);}catch{}
+        if(pool&&ownerTestCodeMatches(owner,input.code)&&await ownerTestUsed(pool,pricingEnv,owner))return send(400,{error:'This one-use owner test code has already been used.'});
+        const quote=buildQuote({slug,property,start:input.start,end:input.end,guests:input.guests,bringingPets:input.bringingPets,code:input.code,today,calendar,env:pricingEnv});
         return send(quote.error?400:200,quote);
       }
       return send(405,{error:'Method not allowed'});
@@ -68,7 +75,7 @@ if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
  const load=createCalendarLoader();
  // Keep the read-only public API available while initializing. If the local
  // inventory database is unavailable, do not advertise any night as verified.
- const server=createServer({load,getLiveRoutes:()=>liveRuntime?.routes,getAdminRoutes:()=>adminRoutes,getExportPool:()=>pool,readLocal:async(slug,start,end)=>pool?localAvailability(pool,slug,start,end):null});
+ const server=createServer({load,requireManagedSettings:true,getLiveRoutes:()=>liveRuntime?.routes,getAdminRoutes:()=>adminRoutes,getExportPool:()=>pool,readLocal:async(slug,start,end)=>pool?localAvailability(pool,slug,start,end):null});
  server.listen(Number(process.env.PORT)||10000,'0.0.0.0');
  async function initialize(){
    if(stopping||!process.env.DATABASE_URL)return;

@@ -1,5 +1,6 @@
 // This module is server-only. Arrival details and provider credentials never
 // enter the static site or public guest-result payload.
+import {managedEnv} from './property-settings.mjs';
 import {defaultEmailTemplates,validateTemplate} from './email-template-copy.mjs';
 const slugs=['nickel-plate-beach-cottage','nickel-plate-beach-house'];
 const origin='https://defstarmanagement.com';
@@ -46,6 +47,8 @@ export function arrivalConfig(env=process.env){
   if(!slugs.every(slug=>/^\d{4,10}$/.test(doorCodes[slug]||'')))return null;
   return {...config,doorCodes};
 }
+// Scheduled arrival delivery must read current owner-managed access codes at send time.
+export async function managedArrivalConfig(pool,env=process.env){return arrivalConfig(await managedEnv(pool,env));}
 export function confirmationMessage(row,config){return guestMessage(row,config,false);}
 export function arrivalMessage(row,config){return guestMessage(row,config,true);}
 function guestMessage(row,config,isArrival){

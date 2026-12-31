@@ -10,11 +10,11 @@ async function body(req,limit){
   for await(const chunk of req){size+=chunk.length;if(size>limit)throw new CheckoutError('TOO_LARGE','Request too large');chunks.push(chunk);}
   return Buffer.concat(chunks);
 }
-export function liveRoutes({checkout,security,webhookSecret,operatorToken=null,startsEnabled=false,ownerTestOnly=false}){
+export function liveRoutes({checkout,security,webhookSecret,operatorToken=null,startsEnabled=false,ownerTestOnly=false,getOperatorToken=null}){
   if(!webhookSecret?.startsWith('whsec_'))throw Error('Live webhook signing secret required');
   if(startsEnabled&&(!operatorToken||operatorToken.length<32))throw Error('Private checkout access required');
   const tokenHash=operatorToken?hash('Bearer '+operatorToken):null;
-  let calls=0,windowStart=Date.now(),guestCalls=0,guestWindowStart=Date.now();
+  let calls=0,windowStart=Date.now(),guestCalls=0,guestWindowStart=Date.now(),authCalls=0,authWindowStart=Date.now();
   return {async handle(req,url,send){
     const action=url.pathname.slice('/v1/stripe-live/'.length);
     if(action==='availability'&&req.method==='GET')return send(200,{mode:startsEnabled?(ownerTestOnly?'owner_test':'private'):'disabled'});
@@ -43,7 +43,14 @@ export function liveRoutes({checkout,security,webhookSecret,operatorToken=null,s
     }
     if(!['start','status','cancel'].includes(action))return send(404,{error:'Not found'});
     if(!startsEnabled)return send(503,{error:'Online checkout is not enabled'});
-    if(!tokenHash||!timingSafeEqual(tokenHash,hash(ownerTestOnly?(req.headers.authorization||'').replace(/^Bearer (.*)$/i,(_,code)=>'Bearer '+code.toUpperCase()):req.headers.authorization||'')))return send(401,{error:'Authorization required'});
+    let currentHash=tokenHash;
+    if(getOperatorToken){
+      if(!/^Bearer OWNERTEST-[A-F0-9]{32,48}$/i.test(req.headers.authorization||''))return send(401,{error:'Authorization required'});
+      if(Date.now()-authWindowStart>=60000){authCalls=0;authWindowStart=Date.now();}
+      if(++authCalls>120)return send(429,{error:'Too many checkout requests. Wait a minute.'});
+      try{const token=await getOperatorToken();currentHash=token?hash('Bearer '+token):null;}catch{return send(503,{error:'Checkout settings unavailable. Please try again.'});}
+    }
+    if(!currentHash||!timingSafeEqual(currentHash,hash(ownerTestOnly?(req.headers.authorization||'').replace(/^Bearer (.*)$/i,(_,code)=>'Bearer '+code.toUpperCase()):req.headers.authorization||'')))return send(401,{error:'Authorization required'});
     if(Date.now()-windowStart>=60000){calls=0;windowStart=Date.now();}
     if(++calls>60)return send(429,{error:'Too many checkout requests. Wait a minute.'});
     try{

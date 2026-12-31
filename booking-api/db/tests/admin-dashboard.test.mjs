@@ -9,7 +9,7 @@ import {propertyToday} from '../../../data/booking-dates.mjs';
 import {nextDay} from '../../../data/stay-dates.mjs';
 import {defaultEmailTemplates} from '../../email-template-copy.mjs';
 const db=new PGlite();
-for(const name of ['001_reservations.sql','002_checkout_holds.sql','003_stripe_checkout.sql','004_live_stripe.sql','005_confirmation_email.sql','006_admin_dashboard.sql','007_cleaner_operations.sql','008_email_templates.sql','009_checkout_email_template.sql'])await db.exec(await readFile(new URL('../migrations/'+name,import.meta.url),'utf8'));
+for(const name of ['001_reservations.sql','002_checkout_holds.sql','003_stripe_checkout.sql','004_live_stripe.sql','005_confirmation_email.sql','006_admin_dashboard.sql','007_cleaner_operations.sql','008_email_templates.sql','009_checkout_email_template.sql','010_property_details.sql'])await db.exec(await readFile(new URL('../migrations/'+name,import.meta.url),'utf8'));
 const pool={query:(...args)=>db.query(...args),connect:async()=>({query:(...args)=>db.query(...args),release(){}})};
 const today=propertyToday(),tomorrow=nextDay(today),day2=nextDay(tomorrow),day3=nextDay(day2),day4=nextDay(day3),day5=nextDay(day4);
 const slug='nickel-plate-beach-cottage';

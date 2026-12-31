@@ -12,7 +12,7 @@ import {propertyToday} from '../../../data/booking-dates.mjs';
 import {nextDay} from '../../../data/stay-dates.mjs';
 import {AGREEMENT_VERSION} from '../../../data/rental-agreement.mjs';
 const db=new PGlite();
-for(const name of ['001_reservations.sql','002_checkout_holds.sql','003_stripe_checkout.sql','004_live_stripe.sql'])await db.exec(await readFile(new URL('../migrations/'+name,import.meta.url),'utf8'));
+for(const name of ['001_reservations.sql','002_checkout_holds.sql','003_stripe_checkout.sql','004_live_stripe.sql','010_property_details.sql'])await db.exec(await readFile(new URL('../migrations/'+name,import.meta.url),'utf8'));
 let last=Promise.resolve();
 const pool={query:(sql,args)=>db.query(sql,args),connect:async()=>{let release;const previous=last;last=new Promise(r=>release=r);await previous;return {query:(sql,args)=>db.query(sql,args),release};}};
 const slug='nickel-plate-beach-house',today=propertyToday();

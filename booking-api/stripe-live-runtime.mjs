@@ -3,7 +3,8 @@
 // private operator starts and security jobs require separate release gates.
 import {liveStripeConfig,verifyLiveStripeConnection} from './stripe-live-config.mjs';
 import {stripeClient} from './stripe.mjs';
-import {OWNER_TEST_CONFIGURATION} from './owner-live-test.mjs';
+import {managedEnv} from './property-settings.mjs';
+import {ownerTestConfig,OWNER_TEST_CONFIGURATION} from './owner-live-test.mjs';
 import {prepareLodgingTax,manualLodgingTaxQuote} from './live-lodging-tax.mjs';
 import {createStripeCheckout} from './db/stripe-checkout.mjs';
 import {createSecurityWorker} from './db/security-authorization.mjs';
@@ -32,7 +33,8 @@ export async function prepareLiveRuntime({pool,load,env=process.env,fetcher=fetc
   const checkout=createStripeCheckout({pool,load,env,stripe,frontendOrigin:'https://defstarmanagement.com',mode:'live',
     taxQuote:ownerTestEnabled?manualLodgingTaxQuote:startsEnabled?lodgingTax.taxQuote:null,paymentConfiguration:ownerTestEnabled?OWNER_TEST_CONFIGURATION:startsEnabled?env.STRIPE_LIVE_PAYMENT_CONFIGURATION:null,ownerTestOnly:ownerTestEnabled,confirmationWorker});
   const security=createSecurityWorker({pool,stripe:securityStripe,mode:'live',extendedAuthorization:env.STRIPE_LIVE_EXTENDED_AUTH_VERIFIED==='true'});
-  const routes=liveRoutes({checkout,security,webhookSecret:env.STRIPE_LIVE_WEBHOOK_SECRET,startsEnabled:startsEnabled||ownerTestEnabled,ownerTestOnly:ownerTestEnabled,operatorToken:ownerTestEnabled?config.ownerTest.code:startsEnabled?env.STRIPE_LIVE_OPERATOR_TOKEN:null});
+  const routes=liveRoutes({checkout,security,webhookSecret:env.STRIPE_LIVE_WEBHOOK_SECRET,startsEnabled:startsEnabled||ownerTestEnabled,ownerTestOnly:ownerTestEnabled,operatorToken:ownerTestEnabled?config.ownerTest.code:startsEnabled?env.STRIPE_LIVE_OPERATOR_TOKEN:null,
+    getOperatorToken:ownerTestEnabled?async()=>ownerTestConfig(await managedEnv(pool,env))?.code:null});
   preflight.privateCheckoutEnabled=startsEnabled;
   preflight.ownerTestEnabled=ownerTestEnabled;
   return {preflight,routes,taxQuote:lodgingTax?.taxQuote??null,reconcile:async()=>{try{await checkout.reconcile();if(securityEnabled)await security.run();}finally{try{await confirmationWorker.run();}catch{console.error('Guest confirmation queue unavailable');}}}};

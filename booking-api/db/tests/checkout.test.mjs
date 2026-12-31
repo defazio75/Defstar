@@ -22,6 +22,7 @@ await db.exec(await readFile(new URL('../migrations/001_reservations.sql',import
 await db.exec(await readFile(new URL('../migrations/002_checkout_holds.sql',import.meta.url),'utf8'));
 await db.exec(await readFile(new URL('../migrations/003_stripe_checkout.sql',import.meta.url),'utf8'));
 await db.exec(await readFile(new URL('../migrations/004_live_stripe.sql',import.meta.url),'utf8'));
+await db.exec(await readFile(new URL('../migrations/010_property_details.sql',import.meta.url),'utf8'));
 const query=(sql,...args)=>db.query(sql,args);
 const one=async(sql,...args)=>(await query(sql,...args)).rows[0];
 // PGlite has one underlying connection. Serialize test transactions to model

@@ -7,6 +7,7 @@ import { AGREEMENT_VERSION,ACCEPTANCE_LABEL,rentalAgreement } from '../../data/r
 import { validateLiveTax } from '../live-tax-contract.mjs';
 import { SECURITY_CONSENT_VERSION,SECURITY_CONSENT_TEXT } from '../security-consent.mjs';
 import { localAvailability,expireHolds } from './inventory.mjs';
+import {managedEnv,lockPropertySettings} from '../property-settings.mjs';
 import {ownerTestConfig,ownerTestEligible,ownerTestCodeMatches,OWNER_TEST_CONFIGURATION} from '../owner-live-test.mjs';
 
 export const CHECKOUT_HOLD_MINUTES=15;
@@ -64,10 +65,6 @@ export function createCheckoutEngine({pool,load,env=process.env,stripePreview=fa
     if(typeof secret!=='string'||secret.length<32)fail('NOT_CONFIGURED','Checkout is not available yet.');
     const n=normalize(input);
     const {property,slug,start,end,guests,bringingPets,code,details,expected,attemptKey}=n;
-    const owner=ownerTestConfig(env);
-    const ownerCode=ownerTestCodeMatches(owner,code);
-    if(ownerTestOnly&&(!ownerCode||details.email.toLowerCase()!==owner.email))fail('DISCOUNT_UNAVAILABLE','Owner test code and owner email are required.');
-    if(!ownerTestOnly&&ownerCode)fail('DISCOUNT_UNAVAILABLE','Owner test checkout is not available here.');
     const expectedTax=live?input.expectedTaxCents:null;
     const consent=live&&expected.securityAuthorizationCents===25000;
     if(live&&(!Number.isSafeInteger(expectedTax)||expectedTax<0))fail('PRICE_CHANGED','Review the complete tax-inclusive total.');
@@ -85,6 +82,12 @@ export function createCheckoutEngine({pool,load,env=process.env,stripePreview=fa
       // independent database defense against conflicting writes.
       const {rows:[dbProperty]}=await client.query(
         'SELECT slug,name,capacity,active FROM defstar.properties WHERE slug=$1 FOR UPDATE',[slug]);
+      await lockPropertySettings(client);
+      const currentEnv=await managedEnv(client,env);
+      const owner=ownerTestConfig(currentEnv);
+      const ownerCode=ownerTestCodeMatches(owner,code);
+      if(ownerTestOnly&&(!ownerCode||details.email.toLowerCase()!==owner.email))fail('DISCOUNT_UNAVAILABLE','Owner test code and owner email are required.');
+      if(!ownerTestOnly&&ownerCode)fail('DISCOUNT_UNAVAILABLE','Owner test checkout is not available here.');
       if(!dbProperty?.active||dbProperty.capacity!==property.capacity)fail('AVAILABILITY_UNKNOWN','Availability could not be verified.');
       const {rows:[clock]}=await client.query('SELECT clock_timestamp() AS now');
       const now=new Date(clock.now),today=propertyToday(now),age=now.getTime()-calendar.time;
@@ -113,7 +116,7 @@ export function createCheckoutEngine({pool,load,env=process.env,stripePreview=fa
       if(ownerTestOnly&&!ownerTestEligible(owner,{slug,start,end,bringingPets,code},now.getTime()))fail('DISCOUNT_UNAVAILABLE','Owner test code is expired or not valid for these dates.');
       const blocks=await localAvailability(client,slug,start,end);
       const quote=buildQuote({slug,property,start,end,guests,bringingPets,code,today,
-        calendar:{ranges:[...calendar.ranges,...blocks]},env});
+        calendar:{ranges:[...calendar.ranges,...blocks]},env:currentEnv});
       if(quote.error)fail('UNAVAILABLE',quote.error);
       if(code&&quote.promotionStatus!=='applied')fail('DISCOUNT_UNAVAILABLE','This discount code is unavailable. Please review your price.');
       let price;
@@ -137,7 +140,7 @@ export function createCheckoutEngine({pool,load,env=process.env,stripePreview=fa
         if(used)fail('DISCOUNT_UNAVAILABLE','This one-use owner test code has already been used.');
         promotionId=promo.id;
       }else if(price.discount>0){
-        const promo=JSON.parse(env.PROMO_CODES_JSON||'{}')[code];
+        const promo=JSON.parse(currentEnv.PROMO_CODES_JSON||'{}')[code];
         // Store a keyed digest of the validated code and rule, not a plaintext
         // code. Revised rules create historical promotion identities.
         const rule=digest(secret,'promotion',JSON.stringify([code,promo.type,promo.value]));
