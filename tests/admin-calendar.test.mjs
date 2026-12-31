@@ -1,0 +1,53 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {createRequire} from 'node:module';
+import * as bookingDates from '../data/booking-dates.mjs';
+import * as stayDates from '../data/stay-dates.mjs';
+
+const require=createRequire(import.meta.url);
+const React=require('react');
+const {transformSync}=require('next/dist/build/swc');
+const {renderToStaticMarkup}=require('react-dom/server');
+const source=await readFile(new URL('../app/admin/dashboard.js',import.meta.url),'utf8');
+const {code}=transformSync(source+'\nexport {Calendar};',{filename:'dashboard.jsx',jsc:{parser:{syntax:'ecmascript',jsx:true},transform:{react:{runtime:'automatic'}}},module:{type:'commonjs'}});
+const exports={};
+const styles=new Proxy({}, {get:(_,name)=>name==='__esModule'?false:String(name)});
+new Function('require','exports','module',code)(name=>{
+  if(name==='./dashboard.module.css')return styles;
+  if(name==='../../data/booking-dates.mjs')return bookingDates;
+  if(name==='../../data/stay-dates.mjs')return stayDates;
+  return require(name);
+},exports,{exports});
+const {Calendar}=exports;
+const front='nickel-plate-beach-cottage',back='nickel-plate-beach-house';
+const frontBooking={property_slug:front,guest_name:'Front fixture',state:'confirmed',check_in:'2027-01-03',check_out:'2027-01-04'};
+const backBooking={property_slug:back,guest_name:'Back fixture',state:'confirmed',check_in:'2027-01-04',check_out:'2027-01-05'};
+const data={today:'2027-01-01',reservations:[frontBooking,backBooking],properties:[{slug:front,feedVerified:true,localBlocks:[],externalRanges:[]},{slug:back,feedVerified:true,localBlocks:[],externalRanges:[{start:'2027-01-03',end:'2027-01-04'}]}]};
+const elements=(tree,predicate)=>{if(!React.isValidElement(tree))return [];return [...(predicate(tree)?[tree]:[]),...React.Children.toArray(tree.props.children).flatMap(child=>elements(child,predicate))]};
+const find=(tree,predicate)=>{const result=elements(tree,predicate);assert.equal(result.length,1);return result[0]};
+const button=(tree,label)=>find(tree,el=>el.type==='button'&&el.props.children===label);
+const dateButton=(tree,title)=>find(tree,el=>el.type==='button'&&el.props.title===title);
+
+test('calendar toggle displays only the selected house and preserves correct date statuses and actions',()=>{
+  const selections=[],blocks=[],propertyChanges=[];
+  const props={month:'2027-01',data,onSelect:r=>selections.push(r),onBlock:(...args)=>blocks.push(args),onPropertyChange:s=>propertyChanges.push(s)};
+  let tree=Calendar({...props,propertySlug:front});
+  assert.equal(button(tree,'Front house').props['aria-pressed'],true);
+  assert.equal(button(tree,'Back house').props['aria-pressed'],false);
+  assert.equal(elements(tree,e=>e.type==='button'&&e.props.title?.startsWith('Front house:')).length,31);
+  assert.equal(elements(tree,e=>e.type==='button'&&e.props.title?.startsWith('Back house:')).length,0);
+  dateButton(tree,'Front house: Front fixture').props.onClick();assert.equal(selections.pop(),frontBooking);
+  button(tree,'Back house').props.onClick();assert.equal(propertyChanges.pop(),back);
+  tree=Calendar({...props,propertySlug:back});
+  assert.equal(button(tree,'Back house').props['aria-pressed'],true);
+  assert.equal(elements(tree,e=>e.type==='button'&&e.props.title?.startsWith('Back house:')).length,31);
+  assert.equal(elements(tree,e=>e.type==='button'&&e.props.title?.startsWith('Front house:')).length,0);
+  assert.equal(dateButton(tree,'Back house: Airbnb block').props.disabled,true);
+  dateButton(tree,'Back house: Back fixture').props.onClick();assert.equal(selections.pop(),backBooking);
+  const checkout=find(tree,e=>e.type==='button'&&e.props['aria-label']==='Jan 5 · Back house · Available');
+  checkout.props.onClick();assert.deepEqual(blocks.pop(),[null,{slug:back,start:'2027-01-05',end:'2027-01-06'}]);
+  button(tree,'Block dates').props.onClick();assert.deepEqual(blocks.pop(),[null,{slug:back}]);
+  assert.match(renderToStaticMarkup(tree),/Nickel Plate Beach House/);
+  assert.doesNotMatch(renderToStaticMarkup(tree),/Front fixture/);
+});
