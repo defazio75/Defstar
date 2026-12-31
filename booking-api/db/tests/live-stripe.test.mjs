@@ -16,7 +16,7 @@ import {AGREEMENT_VERSION} from '../../../data/rental-agreement.mjs';
 import {SECURITY_CONSENT_VERSION} from '../../security-consent.mjs';
 import {manualLodgingTaxQuote,MANUAL_LODGING_TAX_MODE} from '../../live-lodging-tax.mjs';
 const db=new PGlite();
-for(const name of ['001_reservations.sql','002_checkout_holds.sql','003_stripe_checkout.sql','004_live_stripe.sql','005_confirmation_email.sql','008_email_templates.sql'])await db.exec(await readFile(new URL('../migrations/'+name,import.meta.url),'utf8'));
+for(const name of ['001_reservations.sql','002_checkout_holds.sql','003_stripe_checkout.sql','004_live_stripe.sql','005_confirmation_email.sql','008_email_templates.sql','009_checkout_email_template.sql'])await db.exec(await readFile(new URL('../migrations/'+name,import.meta.url),'utf8'));
 let last=Promise.resolve();
 const pool={query:(sql,args)=>db.query(sql,args),connect:async()=>{let release;const previous=last;last=new Promise(r=>release=r);await previous;return {query:(sql,args)=>db.query(sql,args),release};}};
 const slug='nickel-plate-beach-house',today=propertyToday();

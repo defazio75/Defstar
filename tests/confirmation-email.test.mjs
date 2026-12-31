@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {confirmationConfig,confirmationMessage,arrivalConfig,arrivalMessage,resendSender} from '../booking-api/confirmation-email.mjs';
+import {confirmationConfig,confirmationMessage,arrivalConfig,arrivalMessage,checkoutMessage,checkoutSecurityMessage,resendSender} from '../booking-api/confirmation-email.mjs';
 
 const arrival={
   'nickel-plate-beach-cottage':{address:'Fixture address one',parking:'Fixture parking one',entry:'Fixture entry one'},
@@ -53,4 +53,13 @@ test('arrival guide includes only the booked address, directions, parking diagra
   const confirmation=confirmationMessage({recipient:'guest@example.invalid',property_slug:'nickel-plate-beach-cottage',name:'Fixture Cottage',reference:'DS-FIXTURE',check_in:'2027-01-01',check_out:'2027-01-02',guests:2,bringing_pets:false,lodging_cents:10000,discount_cents:0,cleaning_cents:13500,pet_fee_cents:0,tax_cents:700,amount_cents:24200,security_required_cents:25000,terms:{}},cfg);
   for(const secret of ['1234','5678','fixture-wifi','Fixture Network','Fixture directions','Fixture blue parking','cid:defstar-parking']){assert.ok(!confirmation.text.includes(secret));assert.ok(!confirmation.html.includes(secret));}
   assert.equal(confirmation.attachments,undefined);
+});
+
+
+test('checkout thank-you shares SAVE10, links directly to both properties, and states only verified hold status',()=>{
+  const row={recipient:'guest@example.invalid',property_slug:'nickel-plate-beach-cottage',name:'Fixture Cottage',reference:'DS-FIXTURE',check_in:'2027-01-01',check_out:'2027-01-02',security_required_cents:25000,security_status:'authorized'};
+  const cfg={from:'info@example.invalid',replyTo:'reply@example.invalid',marketingFooter:{postalAddress:'Sample valid mailing address',unsubscribeUrl:'https://example.invalid/unsubscribe'},doorCodes:{'nickel-plate-beach-cottage':'1234'}};
+  const email=checkoutMessage(row,cfg);assert.match(email.subject,/10% off/);assert.match(email.text,/SAVE10/);assert.match(email.text,/nightly rental rate/);assert.match(email.text,/friends and family/);assert.match(email.text,/ordinarily release it 48 hours after checkout/);assert.match(email.html,/Book your next stay/);assert.match(email.html,/https:\/\/defstarmanagement.com\/properties\//);assert.match(email.html,/Unsubscribe from marketing emails/);assert.doesNotMatch(email.html,/1234/);
+  assert.match(checkoutSecurityMessage({...row,security_status:'released'}),/has been released/);assert.match(checkoutSecurityMessage({...row,security_required_cents:0,security_status:null}),/no security hold to release/);assert.doesNotMatch(checkoutSecurityMessage({...row,security_status:'review'}),/has been released/);assert.match(checkoutSecurityMessage({...row,security_status:null}),/not been verified/);
+  assert.throws(()=>checkoutMessage(row,{...cfg,marketingFooter:null}),/Marketing footer not configured/);assert.throws(()=>checkoutMessage(row,{...cfg,marketingFooter:{...cfg.marketingFooter,unsubscribeUrl:'javascript:alert(1)'}}),/Invalid marketing opt-out URL/);
 });

@@ -9,7 +9,7 @@ import {propertyToday} from '../../../data/booking-dates.mjs';
 import {nextDay} from '../../../data/stay-dates.mjs';
 import {defaultEmailTemplates} from '../../email-template-copy.mjs';
 const db=new PGlite();
-for(const name of ['001_reservations.sql','002_checkout_holds.sql','003_stripe_checkout.sql','004_live_stripe.sql','005_confirmation_email.sql','006_admin_dashboard.sql','007_cleaner_operations.sql','008_email_templates.sql'])await db.exec(await readFile(new URL('../migrations/'+name,import.meta.url),'utf8'));
+for(const name of ['001_reservations.sql','002_checkout_holds.sql','003_stripe_checkout.sql','004_live_stripe.sql','005_confirmation_email.sql','006_admin_dashboard.sql','007_cleaner_operations.sql','008_email_templates.sql','009_checkout_email_template.sql'])await db.exec(await readFile(new URL('../migrations/'+name,import.meta.url),'utf8'));
 const pool={query:(...args)=>db.query(...args),connect:async()=>({query:(...args)=>db.query(...args),release(){}})};
 const today=propertyToday(),tomorrow=nextDay(today),day2=nextDay(tomorrow),day3=nextDay(day2),day4=nextDay(day3),day5=nextDay(day4);
 const slug='nickel-plate-beach-cottage';
@@ -156,5 +156,9 @@ test('settings and email template editing are private and preview uses only samp
   assert.equal((await call('save-email-template',{token,body:{kind:'confirmation',copy,version:null}})).status,409);
   assert.equal((await call('save-email-template',{token,body:{kind:'confirmation',copy:{...copy,subject:'Invalid\nheader'},version}})).status,400);
   const after=await (await call('email-templates',{token})).json();assert.deepEqual(after.templates.confirmation.copy,copy);assert.equal(after.templates.arrival.version,null);
+  assert.equal(after.templates.checkout.copy.bodyNote.includes('SAVE10'),true);
+  const checkoutCopy={...defaultEmailTemplates.checkout,title:'Thank you, and come back soon!'};
+  const checked=await call('preview-email-template',{token,body:{kind:'checkout',copy:checkoutCopy}});assert.equal(checked.status,200);const checkedPreview=await checked.json();assert.match(checkedPreview.text,/SAVE10/);assert.match(checkedPreview.html,/Credit card security hold/);assert.match(checkedPreview.html,/Unsubscribe from marketing emails/);assert.match(checkedPreview.html,/Business mailing address/);
+  const checkoutSaved=await call('save-email-template',{token,body:{kind:'checkout',copy:checkoutCopy,version:null}});assert.equal(checkoutSaved.status,200);const updated=await (await call('email-templates',{token})).json();assert.deepEqual(updated.templates.checkout.copy,checkoutCopy);assert.deepEqual(updated.templates.confirmation.copy,copy);
 });
 test.after(async()=>{await new Promise(resolve=>server.close(resolve));await db.close();});

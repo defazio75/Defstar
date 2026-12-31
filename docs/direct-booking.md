@@ -712,3 +712,16 @@ arrival instructions and door codes remain server-populated. The confirmation
 worker loads saved wording when it first creates a send payload and preserves
 that exact payload for retries. Editing does not send mail or enable either
 provider delivery or the pending scheduled arrival workflow.
+
+### Post-stay checkout thank-you template
+
+The third editable email template is a post-checkout thank-you with a direct
+booking link and the verified public SAVE10 lodging-only offer for repeat stays,
+friends and family. The security-hold section is assembled from the booking's
+required amount and recorded authorization status; it distinguishes waived,
+released, pending, unverified and review states without claiming early release.
+The checkout message omits entry instructions and private credentials. Its
+preview uses fictional booking and compliance-footer details. This marketing
+email is not scheduled or sent yet. Before enabling it, configure the business
+postal address and working marketing opt-out/suppression, verify that SAVE10 is
+still applicable, and implement a retry-safe post-checkout schedule.

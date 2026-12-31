@@ -106,3 +106,30 @@ export function resendSender(config,fetcher=fetch){
     return result.id;
   };
 }
+
+// Post-stay marketing copy is separate from transactional confirmation. Never
+// claim money was released unless the provider-backed reservation ledger says so.
+export function checkoutSecurityMessage(row){
+  if(row.security_required_cents===0)return 'Your reservation did not require a separate security authorization, so there is no security hold to release.';
+  const amount=Number.isSafeInteger(row.security_required_cents)&&row.security_required_cents>0?money(row.security_required_cents)+' ':'';
+  if(row.security_status==='released')return 'Your '+amount+'temporary security authorization has been released. Depending on your card issuer, the pending hold may take additional time to disappear from your account.';
+  if(['authorized','release_pending'].includes(row.security_status))return 'Your '+amount+'security authorization is a temporary card hold, not a payment. We ordinarily release it 48 hours after checkout, subject to the rental agreement and property review. Your card issuer may take additional time to remove the pending hold after release.';
+  if(['captured','review'].includes(row.security_status))return 'Your security authorization requires individual review. Please contact DefStar for the current status and any applicable details; we cannot confirm a release at this time.';
+  return 'If a separate security authorization was placed for your stay, its usual release is 48 hours after checkout, subject to the rental agreement and property review. Its current release status has not been verified. Please contact us with questions about a pending hold.';
+}
+export function checkoutMessage(row,config){
+  if(!email(row.recipient)||!photos[row.property_slug]||!row.reference)throw Error('Checkout email data incomplete');
+  const footer=config.marketingFooter;
+  // This promotional email is prepared but not scheduled or sent. A future
+  // sender must supply the actual business mailing address and recipient opt-out.
+  if(!validText(footer?.postalAddress)||!validText(footer?.unsubscribeUrl))throw Error('Marketing footer not configured');
+  let unsubscribe;try{unsubscribe=new URL(footer.unsubscribeUrl);if(unsubscribe.protocol!=='https:'||unsubscribe.username||unsubscribe.password)throw Error();}catch{throw Error('Invalid marketing opt-out URL');}
+  const copy=validateTemplate('checkout',config.templates?.checkout?.copy)||defaultEmailTemplates.checkout;
+  const {subject,title,intro,bodyNote,closing}=Object.fromEntries(Object.entries(copy).map(([k,v])=>[k,v.replaceAll('{{property}}',()=>String(row.name))]));
+  const security=checkoutSecurityMessage(row),stay=date(row.check_in)+' – '+date(row.check_out),link=origin+'/properties/';
+  const text=title+'\n'+intro+'\n\nYOUR STAY\nReservation: '+row.reference+'\nProperty: '+row.name+'\nDates: '+stay+'\n\nCREDIT CARD SECURITY HOLD\n'+security+'\n\nSTAY WITH US AGAIN\n'+bodyNote+'\nBook direct: '+link+'\n\n'+closing+'\n\nPromotional offer from DefStar Management.\n'+footer.postalAddress+'\nUnsubscribe from marketing emails: '+unsubscribe.href;
+  const block=(heading,body)=>'<tr><td style="padding:23px 26px;border-top:1px solid #e6e8e8;background:white"><h2 style="margin:0 0 12px;color:#123847;font-size:19px">'+escape(heading)+'</h2>'+body+'</td></tr>';
+  const paragraph=value=>'<p style="font-size:14px;line-height:1.6;color:#14242c;white-space:pre-line;margin:0">'+escape(value)+'</p>';
+  const html='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+escape(subject)+'</title></head><body style="margin:0;background:#f3efe8;font-family:Arial,sans-serif;color:#14242c"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3efe8"><tr><td align="center" style="padding:24px 10px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:white;border-collapse:collapse"><tr><td style="background:#123847;color:white;padding:26px"><p style="font-size:12px;letter-spacing:1.5px;font-weight:bold;margin:0 0 14px">DEFSTAR MANAGEMENT</p><h1 style="font-size:28px;line-height:1.2;margin:0 0 12px">'+escape(title)+'</h1><p style="font-size:16px;line-height:1.5;color:#e5f3ee;white-space:pre-line;margin:0">'+escape(intro)+'</p></td></tr><tr><td><img width="600" alt="'+escape(row.name)+'" src="'+origin+photos[row.property_slug]+'" style="width:100%;height:auto;display:block"></td></tr>'+block('Your stay',paragraph('Reservation: '+row.reference+'\nProperty: '+row.name+'\nDates: '+stay))+block('Credit card security hold',paragraph(security))+block('Stay with us again',paragraph(bodyNote)+'<p style="margin:20px 0 3px"><a href="'+link+'" style="display:inline-block;background:#123847;color:white;text-decoration:none;padding:14px 24px;font-weight:bold;border-radius:6px;line-height:1.4">Book your next stay</a></p>')+block('Until next time',paragraph(closing))+'<tr><td style="padding:20px 26px;background:#f7f7f3;color:#667781;font-size:12px;line-height:1.5">Promotional offer from DefStar Management.<br>'+escape(footer.postalAddress)+'<br><a href="'+escape(unsubscribe.href)+'" style="color:#123847">Unsubscribe from marketing emails</a></td></tr></table></td></tr></table></body></html>';
+  return {from:'DefStar Management <'+config.from+'>',to:[row.recipient],reply_to:config.replyTo,subject,text,html};
+}
