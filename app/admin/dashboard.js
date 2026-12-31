@@ -1,5 +1,5 @@
 "use client";
-import {useEffect,useMemo,useState} from 'react';
+import {useCallback,useEffect,useMemo,useState} from 'react';
 import {propertyToday} from '../../data/booking-dates.mjs';
 import {nextDay,nightsBetween} from '../../data/stay-dates.mjs';
 import styles from './dashboard.module.css';
@@ -10,6 +10,7 @@ const properties=[
   {slug:'nickel-plate-beach-house',name:'Back house',title:'Nickel Plate Beach House',beds:'4 bedrooms · 10 guests',photo:'/images/properties/beach-house-1.webp'},
 ];
 const money=cents=>cents==null?'—':new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(cents/100);
+const stayDateLabel=d=>d?new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'}).format(new Date(d+'T00:00:00Z')):'—';
 const dateLabel=d=>d?new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',timeZone:'UTC'}).format(new Date(d+'T00:00:00Z')):'—';
 const getMonth=offset=>{const today=propertyToday();return shiftMonth(today.slice(0,7),offset);};
 function shiftMonth(month,n){const [y,m]=month.split('-').map(Number);return new Date(Date.UTC(y,m-1+n,1)).toISOString().slice(0,7);}
@@ -72,13 +73,40 @@ function CalendarConnection({links}){
     <p className={styles.muted}>In Airbnb, select the matching listing calendar, open Availability → Connect calendars, import the URL and name it DefStar. Refresh and verify blocked nights. Airbnb refreshes periodically, so continue checking both calendars before accepting reservations.</p>
     <a className={styles.textButton} href="https://www.airbnb.com/help/article/99" target="_blank" rel="noopener noreferrer">Airbnb calendar instructions</a></section>;
 }
-function ReservationList({rows,onSelect,month,onMonthChange,showMonthNavigation}){
+function ReservationFilters({query,status,onQuery,onStatus}){
+  return <div className={styles.filters}><input aria-label="Search reservations" placeholder="Search guest, property or reference" maxLength={120} value={query} onChange={e=>onQuery(e.target.value)}/><select aria-label="Filter reservation status" value={status} onChange={e=>onStatus(e.target.value)}><option value="all">All statuses</option><option value="active">Confirmed / completed</option><option value="held">Payment holds</option><option value="cancelled">Cancelled</option><option value="expired">Expired</option></select></div>;
+}
+function ReservationTable({rows,onSelect}){
+  if(!rows.length)return <div className={styles.empty}><h3>No matching reservations</h3><p>Airbnb calendar blocks appear on the calendar, not as guest records.</p></div>;
+  return <div className={styles.tableScroll}><table className={styles.table}><thead><tr><th>Guest / reservation</th><th>Property</th><th>Stay</th><th>Status</th><th>Paid</th><th>Source</th></tr></thead><tbody>{rows.map(r=><tr key={r.reference}><td><button className={styles.linkButton} onClick={()=>onSelect(r)}>{r.guest_name||'Guest not recorded'}</button><small>{r.reference.slice(0,15)}…</small></td><td>{propName(r.property_slug)}</td><td>{stayDateLabel(r.check_in)} – {stayDateLabel(r.check_out)}<small>{nightsBetween(r.check_in,r.check_out)} nights</small></td><td><span className={styles.pill+' '+(active(r)?styles.reserved:r.active_hold?styles.held:styles.unknown)}>{title(r.state)}</span></td><td>{money(r.paid_cents-r.refunded_cents)}</td><td>{sourceTitle(r.source)}</td></tr>)}</tbody></table></div>;
+}
+function ReservationList({rows,onSelect,month}){
   const [query,setQuery]=useState(''),[status,setStatus]=useState('all');
   const filtered=rows.filter(r=>(status==='all'||(status==='active'?active(r):status==='held'?r.active_hold:r.state===status))&&[r.guest_name,r.reference,propName(r.property_slug),sourceTitle(r.source)].filter(Boolean).join(' ').toLowerCase().includes(query.toLowerCase()));
   return <section className={styles.card}><div className={styles.cardTitle}><div><h2>Reservations</h2><p>Stays overlapping {monthLabel(month)} or departing on its first day</p></div><span className={styles.count}>{filtered.length}</span></div>
-    {showMonthNavigation&&<div className={styles.reservationPeriod}><MonthNavigation month={month} onMonthChange={onMonthChange}/></div>}
-    <div className={styles.filters}><input aria-label="Search reservations" placeholder="Search guest, property or reference" value={query} onChange={e=>setQuery(e.target.value)}/><select aria-label="Filter reservation status" value={status} onChange={e=>setStatus(e.target.value)}><option value="all">All statuses</option><option value="active">Confirmed / completed</option><option value="held">Payment holds</option><option value="cancelled">Cancelled</option><option value="expired">Expired</option></select></div>
-    {!filtered.length?<div className={styles.empty}><h3>No matching reservations</h3><p>Airbnb calendar blocks appear on the calendar, not as guest records.</p></div>:<div className={styles.tableScroll}><table className={styles.table}><thead><tr><th>Guest / reservation</th><th>Property</th><th>Stay</th><th>Status</th><th>Paid</th><th>Source</th></tr></thead><tbody>{filtered.map(r=><tr key={r.reference}><td><button className={styles.linkButton} onClick={()=>onSelect(r)}>{r.guest_name||'Guest not recorded'}</button><small>{r.reference.slice(0,15)}…</small></td><td>{propName(r.property_slug)}</td><td>{dateLabel(r.check_in)} – {dateLabel(r.check_out)}<small>{nightsBetween(r.check_in,r.check_out)} nights</small></td><td><span className={styles.pill+' '+(active(r)?styles.reserved:r.active_hold?styles.held:styles.unknown)}>{title(r.state)}</span></td><td>{money(r.paid_cents-r.refunded_cents)}</td><td>{sourceTitle(r.source)}</td></tr>)}</tbody></table></div>}
+    <ReservationFilters query={query} status={status} onQuery={setQuery} onStatus={setStatus}/><ReservationTable rows={filtered} onSelect={onSelect}/>
+  </section>;
+}
+function ReservationExplorerControls({filters,onChange}){
+  return <div className={styles.reservationControls}>
+      <div className={styles.propertyToggle} role="group" aria-label="Reservation time period">{[['upcoming','Upcoming'],['previous','Previous']].map(([key,label])=><button type="button" key={key} aria-pressed={filters.direction===key} className={filters.direction===key?styles.propertyToggleActive:undefined} onClick={()=>onChange('direction',key)}>{label}</button>)}</div>
+      <div className={styles.propertyToggle} role="group" aria-label="Reservation property">{[{slug:'all',name:'All houses'},...properties].map(p=><button type="button" key={p.slug} aria-pressed={filters.property===p.slug} className={filters.property===p.slug?styles.propertyToggleActive:undefined} onClick={()=>onChange('property',p.slug)}>{p.name}</button>)}</div>
+    </div>;
+}
+function ReservationExplorer({token,revision,onSelect,onSessionExpired}){
+  const [filters,setFilters]=useState({direction:'upcoming',property:'all',status:'all',query:'',page:1});
+  const [result,setResult]=useState(null),[error,setError]=useState(''),[loading,setLoading]=useState(true),[retry,setRetry]=useState(0);
+  const update=(key,value)=>setFilters(f=>({...f,[key]:value,page:key==='page'?value:1}));
+  const requestKey=JSON.stringify([filters,revision,retry]);
+  const current=result?.key===requestKey?result.data:null;
+  useEffect(()=>{const ctrl=new AbortController();setLoading(true);setError('');
+    const timer=setTimeout(()=>request('reservations',token,filters,ctrl.signal).then(data=>{if(!ctrl.signal.aborted){setResult({key:requestKey,data});setLoading(false);}}).catch(e=>{if(ctrl.signal.aborted)return;setLoading(false);if(e.status===401)onSessionExpired();else setError(e.message);}),200);
+    return()=>{clearTimeout(timer);ctrl.abort();};
+  },[token,requestKey,onSessionExpired]);
+  return <section className={styles.card}><div className={styles.cardTitle}><div><h2>{filters.direction==='upcoming'?'Upcoming reservations':'Previous reservations'}</h2><p>{filters.direction==='upcoming'?'Current stays and future bookings, earliest first.':'Completed and past stays, most recent first.'}</p></div>{current&&<span className={styles.count}>{current.reservations.length}</span>}</div>
+    <ReservationExplorerControls filters={filters} onChange={update}/>
+    <ReservationFilters query={filters.query} status={filters.status} onQuery={v=>update('query',v)} onStatus={v=>update('status',v)}/>
+    {error?<p role="alert" className={styles.error}>{error} <button className={styles.textButton} onClick={()=>setRetry(n=>n+1)}>Retry</button></p>:loading||!current?<p role="status" className={styles.info}>Loading reservations…</p>:<><ReservationTable rows={current.reservations} onSelect={onSelect}/>{(filters.page>1||current.hasMore)&&<div className={styles.pagination}><button className={styles.secondary} disabled={filters.page<=1} onClick={()=>update('page',filters.page-1)}>Previous page</button><span>Page {filters.page}</span><button className={styles.secondary} disabled={!current.hasMore} onClick={()=>update('page',filters.page+1)}>Next page</button></div>}</>}
   </section>;
 }
 function ReservationEdit({booking,onSubmit,onBack,busy,error}){
@@ -133,9 +161,10 @@ function BlockDialog({initial,existing,onClose,onSave,busy,error}){
 export default function AdminDashboard(){
   const [token,setToken]=useState(null),[loginMessage,setLoginMessage]=useState(''),[month,setMonth]=useState(()=>getMonth(0)),[data,setData]=useState(null),[error,setError]=useState(''),[loading,setLoading]=useState(false),[revision,setRevision]=useState(0),[view,setView]=useState('overview'),[calendarProperty,setCalendarProperty]=useState(properties[0].slug),[selected,setSelected]=useState(null),[blockDialog,setBlockDialog]=useState(null),[blockBusy,setBlockBusy]=useState(false),[blockError,setBlockError]=useState(''),[notice,setNotice]=useState(''),[reservationBusy,setReservationBusy]=useState(false),[reservationError,setReservationError]=useState('');
   const start=month+'-01',end=shiftMonth(month,1)+'-01';
-  useEffect(()=>{if(!token)return;const ctrl=new AbortController();setData(null);setError('');setLoading(true);request('dashboard?start='+start+'&end='+end,token,undefined,ctrl.signal).then(d=>{setData(d);setLoading(false);}).catch(e=>{if(ctrl.signal.aborted)return;setLoading(false);if(e.status===401){setToken(null);setLoginMessage('Session expired. Please sign in again.');}else setError(e.message);});return()=>ctrl.abort();},[token,start,end,revision]);
+  useEffect(()=>{if(!token||view==='reservations')return;const ctrl=new AbortController();setData(null);setError('');setLoading(true);request('dashboard?start='+start+'&end='+end,token,undefined,ctrl.signal).then(d=>{setData(d);setLoading(false);}).catch(e=>{if(ctrl.signal.aborted)return;setLoading(false);if(e.status===401){setToken(null);setLoginMessage('Session expired. Please sign in again.');}else setError(e.message);});return()=>ctrl.abort();},[token,start,end,revision,view]);
   useEffect(()=>{const handler=e=>{if(e.key==='Escape'){if(!reservationBusy)setSelected(null);if(!blockBusy)setBlockDialog(null);}};window.addEventListener('keydown',handler);return()=>window.removeEventListener('keydown',handler);},[blockBusy,reservationBusy]);
   const stats=useMemo(()=>{const r=data?.reservations||[];return {bookings:r.filter(active).length,arrivals:r.filter(x=>active(x)&&x.check_in>=start&&x.check_in<end).length,departures:r.filter(x=>active(x)&&x.check_out>=start&&x.check_out<end).length,net:r.reduce((sum,x)=>sum+x.paid_cents-x.refunded_cents,0)};},[data,start,end]);
+  const handleSessionExpired=useCallback(()=>{setToken(null);setData(null);setSelected(null);setLoginMessage('Session expired. Please sign in again.');},[]);
   async function logout(){const current=token;setToken(null);setData(null);setSelected(null);setBlockDialog(null);setLoginMessage('');try{await request('logout',current,{});}catch{}}
   function selectReservation(r){setReservationError('');setSelected(r);}
   async function saveReservation(path,body){setReservationBusy(true);setReservationError('');try{await request(path,token,body);setNotice(path==='cancel-reservation'?'Reservation cancelled. Dates released in DefStar; no Stripe refund was issued.':'Reservation updated. Stripe charges and original agreement remain unchanged.');setSelected(null);setRevision(n=>n+1);}catch(e){if(e.status===401){setToken(null);setData(null);setSelected(null);setLoginMessage('Session expired. Please sign in again.');}else setReservationError(e.message);}finally{setReservationBusy(false);}}
@@ -144,14 +173,15 @@ export default function AdminDashboard(){
   if(!token)return <Login message={loginMessage} onLogin={t=>{setToken(t);setLoginMessage('');setNotice('');setRevision(n=>n+1);}}/>;
   const selectedData=data?.start===start&&data?.end===end?data:null;
   return <main className={styles.workspace}><aside className={styles.sidebar}><div className={styles.brand}><span className={styles.mark}>D</span><div>DEFSTAR<span>MANAGEMENT</span></div></div><nav aria-label="Dashboard sections">{[['overview','Overview'],['calendar','Calendar'],['reservations','Reservations']].map(([key,label])=><button key={key} className={view===key?styles.navActive:styles.navButton} onClick={()=>setView(key)}>{label}</button>)}</nav><div className={styles.sideBottom}><span>Private dashboard</span><button onClick={logout}>Sign out</button></div></aside>
-    <div className={styles.content}><header className={styles.header}><div><p className={styles.eyebrow}>RESERVATION MANAGEMENT</p><h1>{view==='overview'?'Overview':view==='calendar'?'Calendar':'Reservations'}</h1></div><div className={styles.toolbar}><button className={styles.secondary} onClick={()=>setRevision(n=>n+1)} disabled={loading}>Refresh</button><button className={styles.primary} onClick={()=>openBlock(null,view==='reservations'?undefined:{slug:calendarProperty})}>Block dates</button></div></header>
+    <div className={styles.content}><header className={styles.header}><div><p className={styles.eyebrow}>RESERVATION MANAGEMENT</p><h1>{view==='overview'?'Overview':view==='calendar'?'Calendar':'Reservations'}</h1></div><div className={styles.toolbar}><button className={styles.secondary} onClick={()=>setRevision(n=>n+1)} disabled={view!=='reservations'&&loading}>Refresh</button><button className={styles.primary} onClick={()=>openBlock(null,view==='reservations'?undefined:{slug:calendarProperty})}>Block dates</button></div></header>
     {notice&&<div className={styles.notice} role="status">{notice}<button aria-label="Dismiss message" onClick={()=>setNotice('')}>×</button></div>}
-    {loading&&<p role="status" className={styles.info}>Loading live reservation records… Render may take a moment to wake up.</p>}{error&&<div className={styles.error} role="alert">{error} <button className={styles.textButton} onClick={()=>setRevision(n=>n+1)}>Retry</button></div>}
-    {selectedData?.truncated&&<p className={styles.error}>Some records exceed the display limit; availability is not verified. Contact DefStar to review this month.</p>}
+    {view!=='reservations'&&loading&&<p role="status" className={styles.info}>Loading live reservation records… Render may take a moment to wake up.</p>}{view!=='reservations'&&error&&<div className={styles.error} role="alert">{error} <button className={styles.textButton} onClick={()=>setRevision(n=>n+1)}>Retry</button></div>}
+    {view!=='reservations'&&selectedData?.truncated&&<p className={styles.error}>Some records exceed the display limit; availability is not verified. Contact DefStar to review this month.</p>}
     {view==='overview'&&<><div className={styles.metrics}>{[['Reservations',stats.bookings],['Arrivals',stats.arrivals],['Departures',stats.departures],['Net recorded payment',money(stats.net)]].map(([label,value])=><div key={label} className={styles.metric}><p>{label}</p><strong>{selectedData?value:'—'}</strong><small>{label==='Net recorded payment'?'For listed stays':'Selected month'}</small></div>)}</div><div className={styles.propertyGrid}>{properties.map(p=>{const live=selectedData?.properties.find(x=>x.slug===p.slug);return <article key={p.slug} className={styles.property}><img src={p.photo} alt={p.title}/><div><p>{p.name}</p><h2>{p.title}</h2><span>{p.beds}</span><span className={styles.feed+' '+(live?.feedVerified?styles.available:styles.unknown)}>{live?live.feedVerified?'Airbnb synced':'Airbnb unverified':'Checking calendar'}</span></div></article>;})}</div></>}
     {view!=='reservations'&&<CalendarConnection links={selectedData?.calendarExportLinks}/>}
     {view!=='reservations'&&<Calendar month={month} onMonthChange={setMonth} data={selectedData} propertySlug={calendarProperty} onPropertyChange={setCalendarProperty} onSelect={selectReservation} onBlock={openBlock}/>}
-    {view!=='calendar'&&<ReservationList rows={selectedData?.reservations||[]} onSelect={selectReservation} month={month} onMonthChange={setMonth} showMonthNavigation={view==='reservations'}/>}
+    {view==='overview'&&<ReservationList rows={selectedData?.reservations||[]} onSelect={selectReservation} month={month}/>}
+    {view==='reservations'&&<ReservationExplorer token={token} revision={revision} onSelect={selectReservation} onSessionExpired={handleSessionExpired}/>}
     <p className={styles.footer}>Airbnb availability is imported from calendar feeds and may lag. Confirmed direct reservations and manual blocks are exported on the private DefStar feeds, but Airbnb must import and refresh them. The dashboard never displays card numbers or door codes.</p>
     </div><Detail booking={selected} onClose={()=>{if(!reservationBusy)setSelected(null);}} onSave={saveReservation} busy={reservationBusy} error={reservationError}/>{blockDialog&&<BlockDialog {...blockDialog} busy={blockBusy} error={blockError} onSave={saveBlock} onClose={()=>{if(!blockBusy)setBlockDialog(null);}}/>}</main>;
 }

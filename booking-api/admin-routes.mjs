@@ -21,19 +21,21 @@ async function readBody(req){
   try{const data=JSON.parse(Buffer.concat(chunks).toString('utf8'));if(!data||typeof data!=='object'||Array.isArray(data))throw Error();return data;}
   catch{throw error(400,'Invalid request.');}
 }
-const reservationsSQL=`
+const activeHoldSQL="(r.state='held' AND (r.hold_expires_at>clock_timestamp() OR EXISTS (SELECT 1 FROM defstar.stripe_checkouts s WHERE s.reservation_id=r.id)))";
+const reservationSelectSQL=`
 SELECT r.reference,r.property_slug,r.source,r.state,r.check_in::text,r.check_out::text,r.guests,r.bringing_pets,
  g.full_name AS guest_name,g.email AS guest_email,g.phone AS guest_phone,r.internal_notes,r.updated_at::text AS version,
  r.lodging_cents,r.cleaning_cents,r.pet_fee_cents,r.discount_cents,r.tax_cents,r.total_due_cents,r.security_required_cents,
  coalesce(pay.paid,0)::int AS paid_cents,coalesce(pay.refunded,0)::int AS refunded_cents,
  security.status AS security_status,
  (SELECT status FROM defstar.email_outbox o WHERE o.reservation_id=r.id AND o.notification_type='guest_confirmation' ORDER BY o.created_at DESC LIMIT 1) AS email_status,
- (r.state='held' AND (r.hold_expires_at>clock_timestamp() OR EXISTS (SELECT 1 FROM defstar.stripe_checkouts s WHERE s.reservation_id=r.id))) AS active_hold
+ ${activeHoldSQL} AS active_hold
  FROM defstar.reservations r LEFT JOIN defstar.guests g ON r.guest_id=g.id
  LEFT JOIN LATERAL (SELECT sum(amount_cents) FILTER(WHERE kind='full_payment' AND status='succeeded') AS paid,
  sum(amount_cents) FILTER(WHERE kind='refund' AND status='succeeded') AS refunded FROM defstar.payments WHERE reservation_id=r.id) pay ON true
  LEFT JOIN LATERAL (SELECT status FROM defstar.security_authorizations WHERE reservation_id=r.id ORDER BY created_at DESC,id DESC LIMIT 1) security ON true
- WHERE r.check_in<$2::date AND r.check_out>=$1::date AND r.state<>'draft'
+`;
+const reservationsSQL=reservationSelectSQL+` WHERE r.check_in<$2::date AND r.check_out>=$1::date AND r.state<>'draft'
  ORDER BY r.check_in,r.reference LIMIT 501`;
 export function createAdminRoutes({pool,load,env=process.env,now=()=>Date.now()}){
   const password=env.DEFSTAR_ADMIN_PASSWORD||'';
@@ -73,6 +75,23 @@ export function createAdminRoutes({pool,load,env=process.env,now=()=>Date.now()}
     }));
     // iCal records are date-only, deliberately not represented as paid reservations.
     return {today:propertyToday(new Date(now())),start,end,reservations,properties:result,calendarExportLinks:calendarExportLinks(env),truncated:rows.length>500};
+  }
+  // Independent of the calendar month; never fetch upstream calendars to list
+  // persisted bookings. POST keeps guest-search terms out of request URLs.
+  async function listReservations(input){
+    const {direction='upcoming',property='all',status='all',query='',page=1}=input;
+    if(!['upcoming','previous'].includes(direction)||!(property==='all'||Object.hasOwn(properties,property))||!['all','active','held','cancelled','expired'].includes(status)||typeof query!=='string'||query.length>120||!Number.isInteger(page)||page<1||page>10000)throw error(400,'Invalid reservation filters.');
+    const today=propertyToday(new Date(now()));
+    const upcoming=direction==='upcoming';
+    const dateFilter=upcoming?"r.check_out >= $1::date AND r.state <> 'checked_out'":"(r.check_out < $1::date OR r.state = 'checked_out')";
+    const sort=upcoming?'ASC':'DESC';
+    const {rows}=await pool.query(reservationSelectSQL+` WHERE r.state<>'draft' AND ${dateFilter}
+      AND ($2::text='all' OR r.property_slug=$2)
+      AND ($3::text='all' OR ($3='active' AND r.state IN ('confirmed','checked_in','checked_out')) OR ($3='held' AND ${activeHoldSQL}) OR ($3 IN ('cancelled','expired') AND r.state=$3))
+      AND ($4::text='' OR strpos(lower(concat_ws(' ',g.full_name,r.reference,r.property_slug,r.source,
+        CASE WHEN r.property_slug='nickel-plate-beach-cottage' THEN 'Front house' ELSE 'Back house' END)),lower($4))>0)
+      ORDER BY r.check_in ${sort},r.reference ${sort} LIMIT 51 OFFSET $5`,[today,property,status,query.trim(),(page-1)*50]);
+    return {reservations:rows.slice(0,50).map(r=>({...r,active_hold:Boolean(r.active_hold)})),page,hasMore:rows.length>50,today};
   }
   async function blockDates(input){
     const {slug,start,end}=input;
@@ -127,6 +146,7 @@ export function createAdminRoutes({pool,load,env=process.env,now=()=>Date.now()}
       const key=requireSession(req);
       if(action==='logout'&&req.method==='POST'){sessions.delete(key);return send(200,{ok:true});}
       if(action==='dashboard'&&req.method==='GET')return send(200,await getDashboard(url));
+      if(action==='reservations'&&req.method==='POST')return send(200,await listReservations(await readBody(req)));
       if(action==='edit-reservation'&&req.method==='POST')return send(200,await amendments.edit(await readBody(req)));
       if(action==='cancel-reservation'&&req.method==='POST')return send(200,await amendments.cancel(await readBody(req)));
       if(action==='block'&&req.method==='POST')return send(200,await blockDates(await readBody(req)));

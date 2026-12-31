@@ -10,7 +10,7 @@ const React=require('react');
 const {transformSync}=require('next/dist/build/swc');
 const {renderToStaticMarkup}=require('react-dom/server');
 const source=await readFile(new URL('../app/admin/dashboard.js',import.meta.url),'utf8');
-const {code}=transformSync(source+'\nexport {Calendar,MonthNavigation};',{filename:'dashboard.jsx',jsc:{parser:{syntax:'ecmascript',jsx:true},transform:{react:{runtime:'automatic'}}},module:{type:'commonjs'}});
+const {code}=transformSync(source+'\nexport {Calendar,MonthNavigation,ReservationExplorerControls,ReservationExplorer};',{filename:'dashboard.jsx',jsc:{parser:{syntax:'ecmascript',jsx:true},transform:{react:{runtime:'automatic'}}},module:{type:'commonjs'}});
 const exports={};
 const styles=new Proxy({}, {get:(_,name)=>name==='__esModule'?false:String(name)});
 new Function('require','exports','module',code)(name=>{
@@ -19,7 +19,7 @@ new Function('require','exports','module',code)(name=>{
   if(name==='../../data/stay-dates.mjs')return stayDates;
   return require(name);
 },exports,{exports});
-const {Calendar,MonthNavigation}=exports;
+const {Calendar,MonthNavigation,ReservationExplorerControls,ReservationExplorer}=exports;
 const front='nickel-plate-beach-cottage',back='nickel-plate-beach-house';
 const frontBooking={property_slug:front,guest_name:'Front fixture',state:'confirmed',check_in:'2027-01-03',check_out:'2027-01-04'};
 const backBooking={property_slug:back,guest_name:'Back fixture',state:'confirmed',check_in:'2027-01-04',check_out:'2027-01-05'};
@@ -65,4 +65,16 @@ test('month navigation lives inside the calendar and changes the month without c
   assert.deepEqual(months,['2026-12','2027-02']);
   assert.match(renderToStaticMarkup(tree),/January 2027/);
   assert.equal(button(tree,'Back house').props['aria-pressed'],true);
+});
+
+
+test('reservation explorer has independent time and property toggles and no month selector',()=>{
+  const changes=[];const props={filters:{direction:'previous',property:back},onChange:(...args)=>changes.push(args)};
+  const controls=ReservationExplorerControls(props);
+  assert.equal(button(controls,'Previous').props['aria-pressed'],true);
+  assert.equal(button(controls,'Back house').props['aria-pressed'],true);
+  button(controls,'Upcoming').props.onClick();button(controls,'Front house').props.onClick();button(controls,'All houses').props.onClick();
+  assert.deepEqual(changes,[['direction','upcoming'],['property',front],['property','all']]);
+  const html=renderToStaticMarkup(React.createElement(ReservationExplorer,{token:'fixture',revision:0,onSelect:()=>{},onSessionExpired:()=>{}}));
+  assert.match(html,/Upcoming reservations/);assert.match(html,/Reservation time period/);assert.match(html,/Reservation property/);assert.doesNotMatch(html,/Choose month/);
 });

@@ -95,4 +95,29 @@ test('cancel with explicit manual refund acknowledgement, release dates, never a
   const audit=(await db.query("SELECT event_type FROM defstar.reservation_events WHERE reservation_id=$1 AND actor='shared-dashboard' ORDER BY id",[res.id])).rows.map(x=>x.event_type);
   assert.deepEqual(audit,['admin_reservation_amended','admin_reservation_amended','admin_reservation_cancelled']);
 });
+test('chronological reservation list is authenticated, independent of month, filtered and paginated',async()=>{
+  assert.equal((await call('reservations',{body:{}})).status,401);
+  assert.equal((await call('reservations',{token,body:{direction:'invalid'}})).status,400);
+  assert.equal((await call('reservations',{token,body:{property:'invalid'}})).status,400);
+  const back='nickel-plate-beach-house';
+  const dateOffset=n=>new Date(Date.parse(today+'T00:00:00Z')+n*86400000).toISOString().slice(0,10);
+  const make=async(property,offset,state)=>{
+    const {rows:[row]}=await db.query(`INSERT INTO defstar.reservations(property_slug,guest_id,source,state,check_in,check_out,guests) VALUES($1,$2,'direct',$3,$4,$5,2) RETURNING reference`,[property,guest.id,state,dateOffset(offset),dateOffset(offset+1)]);
+    return row.reference;
+  };
+  const recent=await make(back,-4,'checked_out'),old=await make(slug,-400,'checked_out');
+  const next=await make(slug,16,'confirmed'),far=await make(back,190,'confirmed'),checkedOutToday=await make(back,-1,'checked_out');
+  const list=async body=>{const response=await call('reservations',{token,body});assert.equal(response.status,200);return response.json()};
+  const upcoming=await list({direction:'upcoming',status:'active'});assert.deepEqual(upcoming.reservations.map(r=>r.reference),[next,far]);
+  const previous=await list({direction:'previous',status:'active'});assert.deepEqual(previous.reservations.map(r=>r.reference),[checkedOutToday,recent,old]);
+  assert.deepEqual((await list({direction:'upcoming',property:back})).reservations.map(r=>r.reference),[far]);
+  assert.deepEqual((await list({direction:'previous',property:slug})).reservations.map(r=>r.reference),[old]);
+  assert.deepEqual((await list({query:far})).reservations.map(r=>r.reference),[far]);
+  assert.equal((await list({query:'clearly no match'})).reservations.length,0);
+  const {rows:[paginationGuest]}=await db.query("INSERT INTO defstar.guests(full_name,email) VALUES('Pagination Fixture','pagination@example.invalid') RETURNING id");
+  await db.query(`INSERT INTO defstar.reservations(property_slug,guest_id,source,state,check_in,check_out,guests) SELECT $1,$2,'direct','cancelled',$3::date+i,$3::date+i+1,2 FROM generate_series(1,51) i`,[slug,paginationGuest.id,dateOffset(210)]);
+  const first=await list({query:'Pagination Fixture',page:1});const second=await list({query:'Pagination Fixture',page:2});
+  assert.equal(first.reservations.length,50);assert.equal(first.hasMore,true);assert.equal(second.reservations.length,1);assert.equal(second.hasMore,false);assert.ok(first.reservations[49].check_in<second.reservations[0].check_in);
+  assert.equal(first.reservations[0].id,undefined);
+});
 test.after(async()=>{await new Promise(resolve=>server.close(resolve));await db.close();});
