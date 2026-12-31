@@ -3,7 +3,7 @@ import { nightlyRate, propertyFees } from './rates.mjs';
 import { stayPrice } from '../data/booking-price.mjs';
 import { isBlocked } from './ical.mjs';
 import { ownerTestConfig,ownerTestEligible,ownerTestCodeMatches,OWNER_TEST_LODGING_CENTS } from './owner-live-test.mjs';
-// All promo validation is server-only; configure ordinary codes in PROMO_CODES_JSON.
+// All promo validation is server-only. Ordinary discounts are company-wide; legacy property scopes are ignored.
 // Owner stays are a distinct reservation type and must never be authorized by a
 // reusable public coupon. OWNER_STAY_CODE is reserved until identity, durable
 // booking locks and the zero-payment reservation workflow are implemented.
@@ -16,7 +16,7 @@ export function promotion(subtotal, raw, slug, nights, today, env=process.env) {
   let codes; try {codes=JSON.parse(env.PROMO_CODES_JSON || '{}');}catch{return invalid;}
   if(!codes || typeof codes!=='object' || !Object.hasOwn(codes,code)) return invalid;
   const item=codes[code];
-  if(!item || item.active!==true || (item.expires && today>item.expires) || (item.properties && !item.properties.includes(slug)) || (item.minNights && nights<item.minNights)) return invalid;
+  if(!item || item.active!==true || (item.expires && today>item.expires) || (item.minNights && nights<item.minNights)) return invalid;
   let amount;
   if(item.type==='percent' && Number.isInteger(item.value) && item.value>0 && item.value<100) amount=Math.round(subtotal*item.value/100);
   else if(item.type==='fixed' && Number.isInteger(item.value) && item.value>0) amount=item.value;

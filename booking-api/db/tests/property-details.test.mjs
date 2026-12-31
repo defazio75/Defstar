@@ -11,8 +11,8 @@ import {propertyToday} from '../../../data/booking-dates.mjs';
 import {nextDay} from '../../../data/stay-dates.mjs';
 import {createHmac} from 'node:crypto';
 const front='nickel-plate-beach-cottage',back='nickel-plate-beach-house';
-const env={DEFSTAR_ADMIN_PASSWORD:'FixturePassword',CHECKOUT_DIGEST_SECRET:'test-only-fixture-secret-1234567890',DEFSTAR_COTTAGE_DOOR_CODE:'0123',DEFSTAR_BACK_HOUSE_DOOR_CODE:'9876',PROMO_CODES_JSON:JSON.stringify({SAVE10:{active:true,type:'percent',value:10}}),STRIPE_LIVE_OWNER_TEST_ENABLED:'true',STRIPE_LIVE_OWNER_TEST_CODE:'OWNERTEST-'+'A'.repeat(32),STRIPE_LIVE_OWNER_TEST_EMAIL:'owner@example.invalid',STRIPE_LIVE_OWNER_TEST_EXPIRES_AT:new Date(Date.now()+3600000).toISOString()};
-test('private property settings support new and existing offers, per-house door codes, and one-use test regeneration',async()=>{
+const env={DEFSTAR_ADMIN_PASSWORD:'FixturePassword',CHECKOUT_DIGEST_SECRET:'test-only-fixture-secret-1234567890',DEFSTAR_COTTAGE_DOOR_CODE:'0123',DEFSTAR_BACK_HOUSE_DOOR_CODE:'9876',PROMO_CODES_JSON:JSON.stringify({SAVE10:{active:true,type:'percent',value:10,properties:[front]}}),STRIPE_LIVE_OWNER_TEST_ENABLED:'true',STRIPE_LIVE_OWNER_TEST_CODE:'OWNERTEST-'+'A'.repeat(32),STRIPE_LIVE_OWNER_TEST_EMAIL:'owner@example.invalid',STRIPE_LIVE_OWNER_TEST_EXPIRES_AT:new Date(Date.now()+3600000).toISOString()};
+test('private property settings support company-wide new and existing offers, per-house door codes, and one-use test regeneration',async()=>{
  const db=new PGlite();await db.waitReady;
  for(const name of ['001_reservations.sql','002_checkout_holds.sql','003_stripe_checkout.sql','004_live_stripe.sql','010_property_details.sql'])await db.exec(await readFile(new URL('../migrations/'+name,import.meta.url),'utf8'));
  const pool={query:(...a)=>db.query(...a),connect:async()=>({query:(...a)=>db.query(...a),release(){}})};
@@ -34,17 +34,20 @@ test('private property settings support new and existing offers, per-house door 
   assert.equal((await (await call('reveal-property-code',{slug:front,kind:'door'},token)).json()).code,'0123');
   assert.equal((await call('save-door-code',{slug:front,version:0,code:'0042'},token)).status,200);assert.equal((await call('save-door-code',{slug:front,version:0,code:'0000'},token)).status,409);assert.equal((await call('save-door-code',{slug:back,version:0,code:'bad'},token)).status,400);
   const newEnv=await managedEnv(pool,env);assert.equal(newEnv.DEFSTAR_COTTAGE_DOOR_CODE,'0042');assert.equal(newEnv.DEFSTAR_BACK_HOUSE_DOOR_CODE,'9876');
+  assert.equal((await (await quote(back,'SAVE10')).json()).promotionStatus,'applied');
   const promo={slug:front,version:0,create:true,code:'FRONT15',type:'percent',value:15,active:true,properties:[front],minNights:1,expires:null};
-  assert.equal((await call('save-discount-code',promo,token)).status,200);
+  const {properties:_legacy,...noScope}=promo;assert.equal((await call('save-discount-code',noScope,token)).status,200);
   assert.equal((await call('save-discount-code',{...promo,version:1},token)).status,409);
   assert.equal((await call('save-discount-code',{...promo,version:1,code:'OWNERTEST-FAKE'},token)).status,400);
   assert.equal((await call('save-discount-code',{...promo,version:1,code:'FREE',value:100},token)).status,400);
   current=await (await details(front,token)).json();assert.deepEqual(current.promotions.map(p=>p.code).sort(),['FRONT15','SAVE10']);
-  assert.deepEqual((await (await details(back,token)).json()).promotions.map(p=>p.code),['SAVE10']);
+  assert.deepEqual((await (await details(back,token)).json()).promotions.map(p=>p.code).sort(),['FRONT15','SAVE10']);
+  const saved=JSON.parse((await managedEnv(pool,env)).PROMO_CODES_JSON);assert.equal(saved.FRONT15.properties,undefined);assert.equal(saved.SAVE10.properties,undefined);
   assert.equal((await (await quote(front,'FRONT15')).json()).promotionStatus,'applied');
-  assert.equal((await (await quote(back,'FRONT15')).json()).promotionStatus,'unavailable');
-  assert.equal((await call('save-discount-code',{...promo,version:1,create:false,active:false},token)).status,200);
+  assert.equal((await (await quote(back,'FRONT15')).json()).promotionStatus,'applied');
+  assert.equal((await call('save-discount-code',{...promo,slug:back,version:1,create:false,active:false},token)).status,200);
   assert.equal((await (await quote(front,'FRONT15')).json()).promotionStatus,'unavailable');
+  assert.equal((await (await quote(back,'FRONT15')).json()).promotionStatus,'unavailable');
   assert.equal((await (await quote(back,'SAVE10')).json()).promotionStatus,'applied');
   // Seed a redeemed code using the exact persisted keyed digest from checkout.
   const old=ownerTestConfig(env),digest=createHmac('sha256',env.CHECKOUT_DIGEST_SECRET).update('owner-live-test\0'+old.code).digest('hex');
