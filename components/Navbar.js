@@ -1,42 +1,17 @@
-import Link from "next/link";
+import { contact } from "../app/contact-details";
+import styles from "./public-shell.module.css";
 
-const navItems = [
-  { href: "/properties", label: "Properties" },
-  { href: "/owners", label: "Owner Services" },
-  { href: "/about", label: "About" },
-  { href: "/contact", label: "Contact" },
-];
-
-export default function Navbar() {
+export default function Navbar({ section = "stays", detail = false }) {
   return (
-    <div className="container site-nav-wrap">
-      <header className="site-nav" aria-label="Primary">
-        <Link href="/" className="brand-lockup">
-          <div className="brand-mark" aria-hidden="true">
-            D★
-          </div>
-
-          <div>
-            <h1 className="brand-title">DefStar Management</h1>
-            <div className="brand-subtitle">Tampa Bay • St. Pete • Gulf Beaches</div>
-          </div>
-        </Link>
-
-        <nav className="site-nav-links" aria-label="Site navigation">
-          {navItems.map((item) => (
-            <Link key={item.href} href={item.href} className="nav-link">
-              {item.label}
-            </Link>
-          ))}
-
-          <Link href="/revenue-estimate" className="btn btn-secondary">
-            Free Revenue Estimate
-          </Link>
-          <a className="btn btn-primary" href="tel:+15555555555">
-            Call / Text
-          </a>
-        </nav>
-      </header>
-    </div>
+    <header className={styles.header}>
+      <a href="/" className={styles.brand} aria-label="DefStar Management home">
+        DefStar <span>Management</span>
+      </a>
+      <nav className={styles.nav} aria-label="Main navigation">
+        <a href="/" className={section === "stays" ? styles.active : undefined} aria-current={section === "stays" && !detail ? "location" : undefined}>Book a stay</a>
+        <a href="/owners/" className={section === "owners" ? styles.active : undefined} aria-current={section === "owners" ? "page" : undefined}>Property management</a>
+      </nav>
+      <a href={section === "owners" ? "/owners/#contact" : contact.phoneHref} className={styles.contactLink}>{section === "owners" ? "Free revenue estimate" : "Contact us"}</a>
+    </header>
   );
 }

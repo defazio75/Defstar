@@ -3,7 +3,8 @@ import { stays } from "../../../data/stays";
 import Gallery from "../gallery";
 import BookingRequest from "../booking-request";
 import styles from "../stays.module.css";
-import { contact } from "../../contact-details";
+import Navbar from "../../../components/Navbar";
+import Footer from "../../../components/Footer";
 
 export function generateStaticParams() {
   return stays.map(stay => ({ slug: stay.slug }));
@@ -24,8 +25,10 @@ export default function StayPage({ params }) {
   if (!stay) notFound();
 
   return (
+    <>
+    <Navbar section="stays" detail />
     <main className={styles.page}>
-      <header className={styles.pageHeader}><a className={styles.wordmark} href="/">DefStar <span>Management</span></a><a href="/properties/" className={styles.backLink}>← All properties</a></header>
+      <div className={styles.pageHeader}><a href="/properties/" className={styles.backLink}>← All properties</a></div>
       <div className={styles.detailHeading}>
         <span className={styles.kicker}>{stay.location} · Entire home</span>
         <h1>{stay.name}</h1>
@@ -41,7 +44,9 @@ export default function StayPage({ params }) {
         </div>
         <BookingRequest stay={stay} />
       </div>
-      <footer className={styles.footer}><a href="/">DefStar Management</a><a href={contact.phoneHref}>{contact.phoneDisplay}</a></footer>
     </main>
+    <Footer />
+    </>
   );
 }
+

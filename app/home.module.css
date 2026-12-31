@@ -198,3 +198,68 @@
 @media (prefers-reduced-motion: reduce) {
   :global(html):has(.home) { scroll-behavior: auto; }
 }
+
+
+/* Guest-first home: real property photography and the booking search below. */
+.stayHero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
+  background: #153b48;
+  color: #fff;
+  border-radius: 20px;
+  overflow: hidden;
+}
+.stayHeroContent {
+  padding: clamp(32px, 4.6vw, 66px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 20px;
+}
+.stayHero .eyebrow { color: #f2cd91; }
+.stayHero h1 { font-size: clamp(2.65rem, 4.65vw, 4.6rem); line-height: 1.04; }
+.stayHeroDescription { color: #e2eceb; max-width: 435px; font-size: 1rem; }
+.stayHeroDetails { display: flex; flex-wrap: wrap; gap: 8px; color: #d3e1e0; font-size: .78rem; }
+.stayHeroImage { position: relative; min-height: 0; overflow: hidden; background: #d9e4dd; }
+.stayHeroImage img { width: 100%; height: 100%; object-fit: cover; position: absolute; inset: 0; }
+.photoCaption {
+  position: absolute;
+  bottom: 18px;
+  right: 18px;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100% - 36px);
+  padding: 10px 14px;
+  background: #fffdf9;
+  color: #173442;
+  border-radius: 5px;
+  font-size: .77rem;
+  font-weight: 700;
+}
+.photoCaption:hover { background: #f2cd91; }
+.guestHelp { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 22px; background: #153b48; color: #fff; padding: clamp(25px, 4vw, 42px); border-radius: 16px; }
+.guestHelp h2 { font-size: clamp(1.7rem, 3vw, 2.6rem); margin-bottom: 8px; }
+.guestHelp p { color: #d7e5e4; max-width: 560px; }
+.guestHelpActions { display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: center; }
+.ownerHero {
+  composes: hero;
+  min-height: min(560px, 72svh);
+  background-image: url("/images/properties/beach-house-1.webp");
+}
+.ownerHero h1 { font-size: clamp(2.9rem, 5.5vw, 5.1rem); }
+.local h3 { margin-bottom: 8px; }
+@media (max-width: 850px) {
+  .stayHero { grid-template-columns: 1fr 1fr; }
+  .stayHeroContent { padding: 28px; gap: 16px; }
+  .desktopBreak { display: none; }
+}
+@media (max-width: 680px) {
+  .stayHero { grid-template-columns: 1fr; border-radius: 14px; }
+  .stayHeroContent { padding: 27px 23px; gap: 15px; }
+  .stayHero h1 { font-size: clamp(2.5rem, 8.6vw, 3.8rem); }
+  .stayHeroImage { aspect-ratio: 16/10; }
+  .photoCaption { right: 12px; bottom: 12px; padding: 8px 10px; }
+  .ownerHero { min-height: 480px; }
+}

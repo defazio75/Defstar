@@ -35,7 +35,7 @@ export default function InquiryForm() {
         <label>Email address (required)<input name="email" type="email" autoComplete="email" required /></label>
         <label>Phone number<input name="phone" type="tel" autoComplete="tel" /></label>
         <label>I'm interested in<select name="interest" defaultValue="Revenue estimate"><option>Revenue estimate</option><option>Short-term rental management</option><option>Mid-term rental management</option><option>General inquiry</option></select></label>
-        <label className={styles.wideField}>Property address or city<input name="property" placeholder="e.g. Madeira Beach, FL" /></label>
+        <label className={styles.wideField}>Property address or city<input name="property" placeholder="City, state or property address" /></label>
         <label className={styles.wideField}>Property details or message<textarea name="message" rows={4} placeholder="Bedrooms, bathrooms, current rental status or any questions..." /></label>
       </div>
       <button type="submit" className={styles.goldButton}>Prepare email request <span aria-hidden="true">↗</span></button>
@@ -44,3 +44,4 @@ export default function InquiryForm() {
     </form>
   );
 }
+

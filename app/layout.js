@@ -1,8 +1,8 @@
 import "./globals.css";
 
 export const metadata = {
-  title: "DefStar Management | Tampa Bay Vacation Rental Management",
-  description: "Full-service short-term and mid-term rental management in Tampa Bay, St. Petersburg and the Gulf Beaches. Get a free rental revenue estimate.",
+  title: "DefStar Management | Vacation Rentals & Property Management",
+  description: "Explore our vacation rentals in Huron, Ohio and our professional short-term and mid-term rental management services.",
 };
 
 export default function RootLayout({ children }) {
@@ -12,3 +12,4 @@ export default function RootLayout({ children }) {
     </html>
   );
 }
+

@@ -6,8 +6,9 @@ export default function LegacyRedirect({ to }) {
   return (
     <main className="container page-shell">
       <h1>DefStar Management</h1>
-      <p>We've moved everything to our homepage.</p>
+      <p>This page has moved.</p>
       <a className="btn btn-primary" href={to}>Continue to DefStar Management</a>
     </main>
   );
 }
+

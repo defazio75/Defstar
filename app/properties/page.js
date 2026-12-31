@@ -1,6 +1,7 @@
 import StayList from "./stay-list";
 import styles from "./stays.module.css";
-import { contact } from "../contact-details";
+import Navbar from "../../components/Navbar";
+import Footer from "../../components/Footer";
 
 export const metadata = {
   title: "Our Properties | DefStar Management",
@@ -9,10 +10,13 @@ export const metadata = {
 };
 export default function PropertiesPage() {
   return (
+    <>
+    <Navbar section="stays" />
     <main className={styles.page}>
-      <header className={styles.pageHeader}><a className={styles.wordmark} href="/">DefStar <span>Management</span></a><a href="/" className={styles.backLink}>← Home</a></header>
       <StayList />
-      <footer className={styles.footer}>Questions? <a href={contact.phoneHref}>{contact.phoneDisplay}</a> · <a href={"mailto:" + contact.email}>{contact.email}</a></footer>
     </main>
+    <Footer />
+    </>
   );
 }
+
