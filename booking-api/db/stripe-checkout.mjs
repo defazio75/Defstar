@@ -37,12 +37,13 @@ export function createStripeCheckout({pool,load,env,stripe,frontendOrigin,mode='
       'automatic_tax[enabled]':'false','allow_promotion_codes':'false',...(live?{'adaptive_pricing[enabled]':'false'}:{})};
     if(live){
       // The owner-only $1 test uses account-default dynamic methods, with
-      // no saved card and no authorization. Ordinary live bookings require
-      // an explicitly reviewed payment method configuration.
+      // no saved card and no authorization. Ordinary live bookings use a
+      // card-only filter on Stripe's reviewed default dynamic methods. This
+      // preserves card eligibility for the later manual authorization.
       if(row.payment_configuration===OWNER_TEST_CONFIGURATION){
         if(row.amount_cents!==100||row.security_required_cents!==0||row.cleaning_cents!==0||row.pet_fee_cents!==0)fail('PAYMENT_MISMATCH','Invalid owner test reservation.');
         out['adaptive_pricing[enabled]']='false';
-      }else out.payment_method_configuration=row.payment_configuration;
+      }else out['allowed_payment_method_types[0]']='card';
       if(row.security_required_cents===25000){
         if(!row.security_consent_at)fail('AGREEMENT_REQUIRED','Security authorization consent is missing.');
         out.customer_creation='always';out['payment_intent_data[setup_future_usage]']='off_session';
@@ -69,6 +70,11 @@ export function createStripeCheckout({pool,load,env,stripe,frontendOrigin,mode='
       [`line_items[${i}][price_data][unit_amount]`]:String(amount),
       [`line_items[${i}][quantity]`]:'1'});});
     return out;
+  }
+  function verifyOpenMethods(session,row){
+    if(live&&row.payment_configuration!==OWNER_TEST_CONFIGURATION&&session.status==='open'&&
+      (!Array.isArray(session.payment_method_types)||session.payment_method_types.length!==1||session.payment_method_types[0]!=='card'))
+      fail('PAYMENT_MISMATCH','Card-only checkout could not be verified. Please contact DefStar.');
   }
   // Stripe is the source of payment truth; never use a browser redirect to confirm.
   function validate(session,row){
@@ -159,6 +165,7 @@ export function createStripeCheckout({pool,load,env,stripe,frontendOrigin,mode='
     validate(session,row);
     const result=await apply(session);
     if(result.state!=='open')return result;
+    verifyOpenMethods(session,row);
     const url=new URL(session.url);
     if(url.protocol!=='https:'||url.hostname!=='checkout.stripe.com'||url.username||url.password)fail('PAYMENT_MISMATCH','Unexpected checkout destination.');
     return {...result,checkoutUrl:url.href};
@@ -173,6 +180,7 @@ export function createStripeCheckout({pool,load,env,stripe,frontendOrigin,mode='
     }
     const result=await apply(session);
     if(includeCheckoutUrl&&result?.state==='open'&&session.url){
+      verifyOpenMethods(session,row);
       const url=new URL(session.url);
       if(url.protocol!=='https:'||url.hostname!=='checkout.stripe.com'||url.username||url.password||url.port)fail('PAYMENT_MISMATCH','Unexpected checkout destination.');
       return {...result,checkoutUrl:url.href};

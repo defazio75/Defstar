@@ -32,7 +32,7 @@ const stripe={
    const id='cs_live_Fixture'+(++count);
    const subtotal=Object.keys(params).filter(k=>k.endsWith('[unit_amount]')).reduce((a,k)=>a+Number(params[k]),0);
    if(subtotal===100){assert.equal(params.payment_method_configuration,undefined);assert.equal(params['adaptive_pricing[enabled]'],'false');}
-   else assert.equal(params.payment_method_configuration,'pmc_Fixture');assert.equal(params['allow_promotion_codes'],'false');
+   else {assert.equal(params.payment_method_configuration,undefined);assert.equal(params['allowed_payment_method_types[0]'],'card');}assert.equal(params['allow_promotion_codes'],'false');
    assert.equal(params['automatic_tax[enabled]'],'false');
    assert.ok(!Object.keys(params).some(k=>k.includes('[tax_rates]')));
    const values=Object.fromEntries(Object.keys(params).filter(k=>k.endsWith('[product_data][name]')).map(k=>[params[k],Number(params[k.replace('[product_data][name]','[unit_amount]')])]));
@@ -43,7 +43,7 @@ const stripe={
    assert.equal(params['payment_method_types[0]'],undefined);
    const security=params['payment_intent_data[setup_future_usage]']==='off_session';
    const session={id,livemode:true,mode:'payment',status:'open',payment_status:'unpaid',currency:'usd',
-     amount_subtotal:subtotal,amount_total:subtotal,total_details:{amount_tax:0},client_reference_id:params.client_reference_id,
+     amount_subtotal:subtotal,amount_total:subtotal,total_details:{amount_tax:0},client_reference_id:params.client_reference_id,payment_method_types:['card'],
      metadata:{defstar_reference:params.client_reference_id,defstar_mode:'live',defstar_tax_mode:params['metadata[defstar_tax_mode]'],erie_lodging_tax_cents:params['metadata[erie_lodging_tax_cents]'],huron_lodging_tax_cents:params['metadata[huron_lodging_tax_cents]']},url:'https://checkout.stripe.com/c/pay/'+id,security};
    sessions.set(id,session);keys.set(key,id);return {...session};
  },
