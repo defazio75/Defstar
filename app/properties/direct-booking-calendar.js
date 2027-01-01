@@ -15,11 +15,11 @@ function moveMonth(month,by){const d=new Date(month+'T00:00:00Z');d.setUTCMonth(
 const firstOfMonth=date=>date.slice(0,7)+'-01';
 function fallback(){const today=propertyToday();return {today,limit:sixMonthLimit(today),days:[],availability:'unverified',syncedAt:null};}
 
-export default function DirectBookingCalendar({stay,arrival,departure,guests,titleId,descriptionId,headingRef,onContinue,initialTrip}) {
+export default function DirectBookingCalendar({stay,titleId,descriptionId,headingRef,onContinue,initialTrip}) {
  const [data,setData]=useState(fallback);
- const [month,setMonth]=useState(()=>firstOfMonth(initialTrip?.arrival||arrival||propertyToday()));
- const [start,setStart]=useState(initialTrip?.arrival||arrival||'');const [end,setEnd]=useState(initialTrip?.departure||departure||'');
- const [party,setParty]=useState(initialTrip?.guests||(Number(guests)>=1&&Number(guests)<=stay.guests?Number(guests):1));
+ const [month,setMonth]=useState(()=>firstOfMonth(initialTrip?.arrival||propertyToday()));
+ const [start,setStart]=useState(initialTrip?.arrival||'');const [end,setEnd]=useState(initialTrip?.departure||'');
+ const [party,setParty]=useState(initialTrip?.guests||1);
  const [bringingPets,setBringingPets]=useState(initialTrip?.bringingPets||false);
  const [loading,setLoading]=useState(true);const [retry,setRetry]=useState(0);
  const [code,setCode]=useState(initialTrip?.code||'');const [quote,setQuote]=useState(null);const [applying,setApplying]=useState(false);const [message,setMessage]=useState('');
@@ -91,7 +91,7 @@ export default function DirectBookingCalendar({stay,arrival,departure,guests,tit
  }
  return <div className={styles.directCalendarScreen}>
    <h2 id={titleId} ref={headingRef} tabIndex={-1}>Book Online</h2>
-   <p id={descriptionId} className={styles.dialogIntro}>Choose your check-in and check-out dates, then review your stay and payment details.</p>
+   <p id={descriptionId} className={styles.dialogIntro}>Choose your check-in and check-out dates and guest count, then review your stay and payment details.</p>
    <div className={styles.calendarStatus} role="status">
      {loading?'Checking availability…':data.availability==='synced'?'Availability synced with Airbnb. Choose your dates to continue.':'Availability could not be verified. Contact us before making plans.'}
      {!loading&&data.availability!=='synced'&&<button type="button" className={styles.textButton} onClick={()=>setRetry(i=>i+1)}>Try again</button>}

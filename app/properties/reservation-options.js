@@ -7,7 +7,7 @@ import styles from "./stays.module.css";
 
 const emptyGuestDetails = () => ({ name: "", email: "", phone: "", petDetails: "", notes: "" });
 
-export default function ReservationOptions({ stay, arrival, departure, guests, className }) {
+export default function ReservationOptions({ stay, className }) {
   const dialogRef = useRef(null);
   const triggerRef = useRef(null);
   const directHeadingRef = useRef(null);
@@ -71,7 +71,7 @@ export default function ReservationOptions({ stay, arrival, departure, guests, c
           {stage === "details" ? (
             <DirectReservationDetails stay={stay} trip={directTrip} details={guestDetails} onDetailsChange={setGuestDetails} titleId={titleId} descriptionId={descriptionId} onBack={() => setStage("direct")} />
           ) : stage === "direct" ? (
-            <DirectBookingCalendar stay={stay} arrival={arrival} departure={departure} guests={guests} titleId={titleId} descriptionId={descriptionId} headingRef={directHeadingRef} initialTrip={directTrip} onContinue={trip => { setDirectTrip(trip); setStage("details"); }} />
+            <DirectBookingCalendar stay={stay} titleId={titleId} descriptionId={descriptionId} headingRef={directHeadingRef} initialTrip={directTrip} onContinue={trip => { setDirectTrip(trip); setStage("details"); }} />
           ) : null}
         </div>
       </dialog>
