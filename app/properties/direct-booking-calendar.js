@@ -15,7 +15,7 @@ function moveMonth(month,by){const d=new Date(month+'T00:00:00Z');d.setUTCMonth(
 const firstOfMonth=date=>date.slice(0,7)+'-01';
 function fallback(){const today=propertyToday();return {today,limit:sixMonthLimit(today),days:[],availability:'unverified',syncedAt:null};}
 
-export default function DirectBookingCalendar({stay,arrival,departure,guests,titleId,descriptionId,headingRef,onBack,onContinue,initialTrip}) {
+export default function DirectBookingCalendar({stay,arrival,departure,guests,titleId,descriptionId,headingRef,onContinue,initialTrip}) {
  const [data,setData]=useState(fallback);
  const [month,setMonth]=useState(()=>firstOfMonth(initialTrip?.arrival||arrival||propertyToday()));
  const [start,setStart]=useState(initialTrip?.arrival||arrival||'');const [end,setEnd]=useState(initialTrip?.departure||departure||'');
@@ -90,10 +90,10 @@ export default function DirectBookingCalendar({stay,arrival,departure,guests,tit
    }
  }
  return <div className={styles.directCalendarScreen}>
-   <h2 id={titleId} ref={headingRef} tabIndex={-1}>Book directly</h2>
+   <h2 id={titleId} ref={headingRef} tabIndex={-1}>Book Online</h2>
    <p id={descriptionId} className={styles.dialogIntro}>Choose your check-in and check-out dates, then review your stay and payment details.</p>
    <div className={styles.calendarStatus} role="status">
-     {loading?'Checking availability…':data.availability==='synced'?'Availability synced with Airbnb. Confirm your stay with DefStar.':'Availability could not be verified. Contact us before making plans.'}
+     {loading?'Checking availability…':data.availability==='synced'?'Availability synced with Airbnb. Choose your dates to continue.':'Availability could not be verified. Contact us before making plans.'}
      {!loading&&data.availability!=='synced'&&<button type="button" className={styles.textButton} onClick={()=>setRetry(i=>i+1)}>Try again</button>}
    </div>
    <div className={styles.calendarFields}>
@@ -132,6 +132,5 @@ export default function DirectBookingCalendar({stay,arrival,departure,guests,tit
      <button type="button" className={styles.primary} disabled={loading||checking||applying||!selected.length||hasUnknown||!hasPrice} onClick={()=>checkQuote(true)}>{checking?'Checking availability and price…':'Continue to guest details'} <span aria-hidden="true">→</span></button>
      <p className={styles.finePrint}>Choosing dates does not create a booking or charge.</p>
    </div>
-   <button type="button" className={styles.textButton} onClick={onBack}>← Back to reservation options</button>
  </div>;
 }

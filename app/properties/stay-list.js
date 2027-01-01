@@ -42,7 +42,7 @@ export default function StayList({ homepage = false }) {
           <span className={styles.kicker}>Stay with DefStar · Huron, Ohio</span>
           {homepage ? <h2 id="home-properties-heading">Choose your vacation home</h2> : <h1 id="properties-heading">Find your Lake Erie getaway.</h1>}
         </div>
-        <p>Choose your dates and guest count, then select a home to check availability and rates. Reserve directly with our team.</p>
+        <p>Choose your dates and guest count, then select a home to check availability, see rates and book online.</p>
       </div>
       <form className={styles.searchBar} onSubmit={search}>
         <label>Check-in<input type="date" min={today || undefined} value={arrival} onChange={e => { setArrival(e.target.value); if (departure && departure <= e.target.value) setDeparture(""); }} required={!!departure} /></label>

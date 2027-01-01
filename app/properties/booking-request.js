@@ -28,7 +28,7 @@ export default function BookingRequest({ stay }) {
     <aside className={styles.bookingCard} id="request-stay" aria-labelledby="request-heading">
       <span className={styles.kicker}>Reserve directly</span>
       <h2 id="request-heading">Plan your stay</h2>
-      <p className={styles.muted}>Get in touch to confirm rates, availability and your reservation.</p>
+      <p className={styles.muted}>Choose your dates, check availability and rates, and book your stay.</p>
       {(nights > 0 || trip.guests) && (
         <div className={styles.reservationTrip} aria-label="Your requested stay">
           {nights > 0 && <span>{trip.arrival} – {trip.departure} · {nights} {nights === 1 ? "night" : "nights"}</span>}
@@ -37,9 +37,9 @@ export default function BookingRequest({ stay }) {
       )}
       <div className={styles.reservationCardActions}>
         <ReservationOptions stay={stay} {...trip} className={styles.primary} />
-        <p className={styles.finePrint}>Online booking is coming soon. Contact us by phone or email to reserve.</p>
       </div>
-      <div className={styles.callBlock}>Call us directly: <a href={contact.phoneHref}>{contact.phoneDisplay}</a></div>
+      <div className={styles.callBlock}>Need help? Call us: <a href={contact.phoneHref}>{contact.phoneDisplay}</a></div>
     </aside>
   );
 }
+

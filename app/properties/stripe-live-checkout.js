@@ -16,7 +16,7 @@ export async function liveCheckoutRequest(action,token,input){
   return result;
 }
 export default function StripeLiveCheckout({stay,trip,guestDetails,version,tax,securityConsent,securityRequired,availabilityId}){
-  const [mode,setMode]=useState('disabled');
+  const [mode,setMode]=useState('loading');
   const ownerTest=mode==='owner_test'&&tax?.totalCents===100&&!securityRequired&&/^OWNERTEST-[A-F0-9]{32,48}$/i.test(trip.code||'');
   const ready=mode==='private'||ownerTest;
   const [token,setToken]=useState('');
@@ -26,7 +26,7 @@ export default function StripeLiveCheckout({stay,trip,guestDetails,version,tax,s
   useEffect(()=>{
     const controller=new AbortController();
     fetch(api+'/v1/stripe-live/availability',{cache:'no-store',signal:controller.signal})
-      .then(r=>r.ok?r.json():null).then(r=>{if(!controller.signal.aborted)setMode(r?.mode||'disabled');}).catch(()=>{});
+      .then(r=>r.ok?r.json():null).then(r=>{if(!controller.signal.aborted)setMode(r?.mode||'disabled');}).catch(()=>{if(!controller.signal.aborted)setMode('disabled');});
     return ()=>controller.abort();
   },[]);
   async function pay(){
@@ -54,6 +54,6 @@ export default function StripeLiveCheckout({stay,trip,guestDetails,version,tax,s
     </div>}
     {error&&<p className={styles.error} role="alert">{error} <a href="/booking-result/">Check checkout status</a></p>}
     <button type="button" className={styles.primary} disabled={!ready||!tax||!(ownerTest||token.trim())||securityRequired&&!securityConsent||busy} onClick={pay} aria-describedby={availabilityId}>{busy?'Opening secure checkout…':'Continue to secure payment'} <span aria-hidden="true">→</span></button>
-    <p id={availabilityId} className={styles.finePrint}>{ready?'Stripe handles card details. Payment and availability are verified on the server before a reservation is confirmed.':<>Online payments are not active yet. No reservation, payment or security authorization has been made. For immediate booking assistance, call <a href={contact.phoneHref}>{contact.phoneDisplay}</a>.</>}</p>
+    <p id={availabilityId} className={styles.finePrint}>{mode==='loading'?'Checking secure checkout availability…':ready?'Stripe handles card details. Payment and availability are verified on the server before a reservation is confirmed.':<>Secure checkout is unavailable for this reservation. No reservation, payment or security authorization has been made. For booking assistance, call <a href={contact.phoneHref}>{contact.phoneDisplay}</a>.</>}</p>
   </>;
 }

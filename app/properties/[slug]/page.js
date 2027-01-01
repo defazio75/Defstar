@@ -43,7 +43,7 @@ export default function StayPage({ params }) {
         <div className={styles.detailCopy}>
           <section><h2>Your home near the lake</h2><p>{stay.description}</p></section>
           <section><h2>What you’ll enjoy</h2><ul className={styles.amenities}>{stay.amenities.map(amenity => <li key={amenity}>{amenity}</li>)}</ul></section>
-          <section><h2>Good to know</h2><p>{stay.notes}</p><p>We’ll confirm rates, availability and the applicable rental terms with you before booking.</p></section>
+          <section><h2>Good to know</h2><p>{stay.notes}</p><p>Review rates, availability and rental terms before confirming your reservation online.</p></section>
         </div>
         <BookingRequest stay={stay} />
       </div>

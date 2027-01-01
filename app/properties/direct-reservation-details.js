@@ -75,9 +75,9 @@ export default function DirectReservationDetails({stay,trip,details,onDetailsCha
       </section>
       <section className={styles.reviewDeposit}>
         <h3>Security deposit</h3>
-        {pricing.securityAuthorizationCents>0?<><strong>{money(pricing.securityAuthorizationCents)} separate card authorization</strong><p>For future direct bookings, this is a temporary hold, not part of the rental payment. Our planned release is 48 hours after checkout, subject to card authorization limits and any damage review. No hold is placed here.</p></>:<><strong>Waived</strong><p>No security authorization is required for this reservation. No hold is placed here.</p></>}
+        {pricing.securityAuthorizationCents>0?<><strong>{money(pricing.securityAuthorizationCents)} separate card authorization</strong><p>This is a temporary hold, not part of the rental payment. The planned release is 48 hours after checkout, subject to card authorization limits and any damage review. No hold is placed at this step.</p></>:<><strong>Waived</strong><p>No security authorization is required for this reservation. No hold is placed here.</p></>}
       </section>
-      <div className={styles.reviewNotice}><strong>{testCheckoutEnabled?'Stripe payment preview (test only)':'Next: Rental agreement and payment review'}</strong><p>{testCheckoutEnabled?'Review the agreement and then continue to the payment screen. No actual booking or charge will occur.':'After accepting the rental agreement, you can review your full payment details. Online payments are not active yet.'}</p></div>
+      <div className={styles.reviewNotice}><strong>{testCheckoutEnabled?'Stripe payment preview (test only)':'Next: Rental agreement and payment review'}</strong><p>{testCheckoutEnabled?'Review the agreement and then continue to the payment screen. No actual booking or charge will occur.':'After accepting the rental agreement, review your total and continue to secure checkout when available.'}</p></div>
       <button type="button" className={styles.primary} onClick={()=>setAgreement(true)}>Review rental agreement <span aria-hidden="true">→</span></button>
     </>}
     <button type="button" className={styles.textButton} onClick={review?()=>setReview(false):onBack}>{review?'← Back to guest details':'← Back to dates'}</button>
