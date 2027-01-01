@@ -39,11 +39,30 @@ export default function StayPage({ params }) {
         <div className={styles.detailCopy}>
           <section><h2>Your home near the lake</h2><p>{stay.description}</p></section>
           <section><h2>What you’ll enjoy</h2><ul className={styles.amenities}>{stay.amenities.map(amenity => <li key={amenity}>{amenity}</li>)}</ul></section>
-          <section><h2>Explore Huron</h2><p>Walk to Nickel Plate Beach. Make time for the Huron Boat Basin, Lake Erie fishing, Cedar Point and the area's restaurants and wineries.</p></section>
           <section><h2>Good to know</h2><p>{stay.notes}</p><p>We’ll confirm rates, availability and the applicable rental terms with you before booking.</p><a className={styles.backLink} href={stay.sourceUrl} target="_blank" rel="noopener noreferrer">View original listing & guest reviews <span aria-hidden="true">↗</span></a></section>
         </div>
         <BookingRequest stay={stay} />
       </div>
+      <section id="location" className={styles.locationSection} aria-labelledby="location-heading">
+        <div className={styles.locationHeader}>
+          <div>
+            <h2 id="location-heading">Where you’ll stay</h2>
+            <p className={styles.mapAddress}>{stay.address} · {stay.housePosition}</p>
+          </div>
+          <a className={styles.mapLink} href={"https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(stay.address)} target="_blank" rel="noopener noreferrer">Open in Google Maps <span aria-hidden="true">↗</span></a>
+        </div>
+        <p className={styles.locationDescription}>Walk to Nickel Plate Beach. Make time for the Huron Boat Basin, Lake Erie fishing, Cedar Point and the area's restaurants and wineries.</p>
+        <iframe
+          className={styles.propertyMap}
+          title={"Google Maps location of " + stay.name}
+          src={stay.mapEmbedUrl}
+          width="600"
+          height="450"
+          loading="lazy"
+          allowFullScreen
+          referrerPolicy="strict-origin-when-cross-origin"
+        />
+      </section>
     </main>
     <Footer />
     </>

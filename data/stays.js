@@ -6,6 +6,9 @@ export const stays = [
     slug: "nickel-plate-beach-house",
     name: "Nickel Plate Beach House",
     location: "Huron, Ohio",
+    address: "320 1/2 Berlin Rd, Huron, OH 44839",
+    housePosition: "Back house",
+    mapEmbedUrl: "https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d2993.1718575910536!2d-82.544611!3d41.392074!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x883a6a8dcb7ce463%3A0xab672c56acad1315!2s320%201%2F2%20Berlin%20Rd%2C%20Huron%2C%20OH%2044839!5e0!3m2!1sen!2sus!4v1798821425769!5m2!1sen!2sus",
     guests: 10,
     bedrooms: 4,
     beds: 4,
@@ -29,6 +32,9 @@ export const stays = [
     slug: "nickel-plate-beach-cottage",
     name: "Nickel Plate Beach Cottage",
     location: "Huron, Ohio",
+    address: "320 Berlin Rd, Huron, OH 44839",
+    housePosition: "Front house",
+    mapEmbedUrl: "https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d2993.1723456524605!2d-82.5446442!3d41.392063400000005!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x883a6a8dcc86e697%3A0xd9acc16f1779a8db!2s320%20Berlin%20Rd%2C%20Huron%2C%20OH%2044839!5e0!3m2!1sen!2sus!4v1798821441015!5m2!1sen!2sus",
     guests: 6,
     bedrooms: 2,
     beds: 3,
@@ -49,3 +55,4 @@ export const stays = [
     ],
   },
 ];
+
