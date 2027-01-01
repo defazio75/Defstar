@@ -367,3 +367,82 @@
   border-radius: 14px;
   background: #e5ebe5;
 }
+
+/* Genuine, selected Airbnb guest reviews. The scroll rail works with touch, keyboard, and arrows. */
+.detailRating {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  width: fit-content;
+  gap: 5px;
+  color: #245e68;
+  font-size: .92rem;
+  font-weight: 550;
+}
+.detailRating span, .reviewGoldStar, .reviewStars { color: #a27339; }
+.detailRating:hover { text-decoration: underline; text-underline-offset: 4px; }
+.detailRating:focus-visible, .reviewArrow:focus-visible, .reviewRail:focus-visible { outline: 3px solid #2c7783; outline-offset: 3px; }
+.reviewSection {
+  margin-top: clamp(32px, 5vw, 60px);
+  padding-top: clamp(25px, 4vw, 36px);
+  border-top: 1px solid #d9d6ce;
+  scroll-margin-top: 20px;
+}
+.reviewHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 24px;
+  margin-bottom: 16px;
+}
+.reviewHeader h2 {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(1.9rem, 3.3vw, 2.65rem);
+  font-weight: 400;
+  letter-spacing: -.04em;
+  line-height: 1.1;
+  margin: 0 0 12px;
+}
+.reviewRating { display: flex; align-items: center; flex-wrap: wrap; gap: 7px 9px; font-size: .95rem; color: #52656c; }
+.reviewRating strong { font-family: Georgia, serif; font-size: 2rem; font-weight: 400; color: #173442; line-height: 1; }
+.reviewGoldStar { font-size: 1.65rem; line-height: 1; }
+.reviewIntro { font-size: .91rem; color: #355a60; font-weight: 650; margin: 12px 0 0; }
+.reviewNav { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 9px; }
+.reviewNav p { color: #52656c; font-size: .84rem; margin: 0; }
+.reviewButtons { display: flex; align-items: center; gap: 8px; }
+.reviewArrow { display: grid; place-items: center; border: 1px solid #b4c2b9; border-radius: 50%; background: #fffdf8; color: #245e68; font-size: 1.2rem; height: 41px; width: 41px; }
+.reviewArrow:hover:not(:disabled) { background: #e7eee8; }
+.reviewArrow:disabled { color: #8c9c9a; border-color: #d9d6ce; background: transparent; cursor: default; }
+.reviewRail {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: calc((100% - 28px) / 3);
+  gap: 14px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-inline: contain;
+  padding: 2px 1px 14px;
+  scrollbar-width: thin;
+  scrollbar-color: #b4c2b9 transparent;
+}
+.reviewCard {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  min-width: 0;
+  border: 1px solid #e4ded3;
+  background: #fffdf9;
+  border-radius: 13px;
+  padding: clamp(17px, 2.2vw, 26px);
+  scroll-snap-align: start;
+}
+.reviewStars { font-size: .92rem; letter-spacing: .1em; }
+.reviewCard blockquote { margin: 0; font: 400 1.32rem/1.35 Georgia, "Times New Roman", serif; letter-spacing: -.015em; color: #173442; }
+.reviewCard p { margin: 0; color: #52656c; font-size: .91rem; line-height: 1.65; }
+.reviewAuthor { margin-top: auto; padding-top: 12px; border-top: 1px solid #e4ded3; display: grid; gap: 3px; font-size: .85rem; }
+.reviewAuthor strong { color: #173442; }
+.reviewAuthor span { color: #52656c; font-size: .78rem; }
+.reviewDate { font-size: .76rem; line-height: 1.55; color: #52656c; margin: 8px 0 0; }
+@media (max-width: 850px) { .reviewRail { grid-auto-columns: calc((100% - 14px) / 2); } }
+@media (max-width: 540px) { .reviewRail { grid-auto-columns: 88%; } .reviewNav p { max-width: 62%; } }

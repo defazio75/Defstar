@@ -1,6 +1,8 @@
 import { notFound } from "next/navigation";
 import { stays } from "../../../data/stays";
 import Gallery from "../gallery";
+import PropertyReviews from "../property-reviews";
+import { guestReviews } from "../../../data/guest-reviews";
 import BookingRequest from "../booking-request";
 import styles from "../stays.module.css";
 import Navbar from "../../../components/Navbar";
@@ -23,6 +25,7 @@ export function generateMetadata({ params }) {
 export default function StayPage({ params }) {
   const stay = stays.find(p => p.slug === params.slug);
   if (!stay) notFound();
+  const review = guestReviews[stay.slug];
 
   return (
     <>
@@ -32,6 +35,7 @@ export default function StayPage({ params }) {
       <div className={styles.detailHeading}>
         <span className={styles.kicker}>{stay.location} · Entire home</span>
         <h1>{stay.name}</h1>
+        {review && <a href="#reviews" className={styles.detailRating} aria-label={review.rating + " out of 5 stars from " + review.count + " Airbnb reviews. See guest reviews."}><span aria-hidden="true">★</span> <strong>{review.rating}</strong> · {review.count} Airbnb reviews</a>}
         <div className={styles.specs}>{stay.guests} guests · {stay.bedrooms} bedrooms · {stay.beds} beds · {stay.baths} baths · {stay.area}</div>
       </div>
       <Gallery stay={stay} />
@@ -39,10 +43,11 @@ export default function StayPage({ params }) {
         <div className={styles.detailCopy}>
           <section><h2>Your home near the lake</h2><p>{stay.description}</p></section>
           <section><h2>What you’ll enjoy</h2><ul className={styles.amenities}>{stay.amenities.map(amenity => <li key={amenity}>{amenity}</li>)}</ul></section>
-          <section><h2>Good to know</h2><p>{stay.notes}</p><p>We’ll confirm rates, availability and the applicable rental terms with you before booking.</p><a className={styles.backLink} href={stay.sourceUrl} target="_blank" rel="noopener noreferrer">View original listing & guest reviews <span aria-hidden="true">↗</span></a></section>
+          <section><h2>Good to know</h2><p>{stay.notes}</p><p>We’ll confirm rates, availability and the applicable rental terms with you before booking.</p></section>
         </div>
         <BookingRequest stay={stay} />
       </div>
+      {review && <PropertyReviews review={review} sourceUrl={stay.sourceUrl} />}
       <section id="location" className={styles.locationSection} aria-labelledby="location-heading">
         <div className={styles.locationHeader}>
           <div>
