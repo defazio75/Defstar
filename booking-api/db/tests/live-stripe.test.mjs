@@ -4,6 +4,8 @@ import {randomBytes} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
 import {defaultEmailTemplates} from '../../email-template-copy.mjs';
+import {createGuestVerification} from '../../guest-checkout-verification.mjs';
+import {createScheduledGuestEmailWorker,marketingOptout} from '../scheduled-guest-email.mjs';
 import {createConfirmationWorker,confirmationStatus} from '../confirmation-outbox.mjs';
 import {createStripeCheckout} from '../stripe-checkout.mjs';
 import {createSecurityWorker} from '../security-authorization.mjs';
@@ -16,7 +18,7 @@ import {AGREEMENT_VERSION} from '../../../data/rental-agreement.mjs';
 import {SECURITY_CONSENT_VERSION} from '../../security-consent.mjs';
 import {manualLodgingTaxQuote,MANUAL_LODGING_TAX_MODE} from '../../live-lodging-tax.mjs';
 const db=new PGlite();
-for(const name of ['001_reservations.sql','002_checkout_holds.sql','003_stripe_checkout.sql','004_live_stripe.sql','005_confirmation_email.sql','008_email_templates.sql','009_checkout_email_template.sql','010_property_details.sql'])await db.exec(await readFile(new URL('../migrations/'+name,import.meta.url),'utf8'));
+for(const name of ['001_reservations.sql','002_checkout_holds.sql','003_stripe_checkout.sql','004_live_stripe.sql','005_confirmation_email.sql','008_email_templates.sql','009_checkout_email_template.sql','010_property_details.sql','011_public_checkout.sql','012_scheduled_guest_email.sql'])await db.exec(await readFile(new URL('../migrations/'+name,import.meta.url),'utf8'));
 let last=Promise.resolve();
 const pool={query:(sql,args)=>db.query(sql,args),connect:async()=>{let release;const previous=last;last=new Promise(r=>release=r);await previous;return {query:(sql,args)=>db.query(sql,args),release};}};
 const slug='nickel-plate-beach-house',today=propertyToday();
@@ -175,4 +177,39 @@ test('owner-only live test uses a single $1 payment, no authorization, and canno
  await assert.rejects(ownerCheckout.guestResult(result.reference),/No matching checkout/);
  await assert.rejects(ownerCheckout.start(ownerReq(33)),/already been used/);
 });
+
+test('scheduled arrival guide uses current private instructions only for a due paid booking, and sends once',async()=>{
+ const req=request(0),res=await checkout.start(req),record=await complete(res.reference);
+ const arrival={};
+ for(const property of Object.keys(properties))arrival[property]={address:'Synthetic address',parking:'Synthetic parking',entry:'Synthetic entry'};
+ const scheduledEnv={...env,DEFSTAR_CONFIRMATION_EMAIL_ENABLED:'true',RESEND_API_KEY:'synthetic-fixture',DEFSTAR_CONFIRMATION_FROM:'info@example.invalid',DEFSTAR_CONFIRMATION_REPLY_TO:'info@example.invalid',
+  DEFSTAR_ARRIVAL_INSTRUCTIONS_JSON:JSON.stringify(arrival),DEFSTAR_COTTAGE_DOOR_CODE:'0123',DEFSTAR_BACK_HOUSE_DOOR_CODE:'9876'};
+ let sent=0;
+ const scheduled=createScheduledGuestEmailWorker({pool,env:scheduledEnv,config:{from:'info@example.invalid',replyTo:'info@example.invalid'},
+  send:async(payload,key)=>{sent++;assert.equal(key,'guest-arrival:'+res.reference);assert.ok(payload.text.includes('9876'));assert.ok(payload.text.includes('Synthetic parking'));return 'fixture-arrival-id';}});
+ await scheduled.run();await scheduled.run();assert.equal(sent,1);
+ const {rows:[outbox]}=await db.query("SELECT * FROM defstar.email_outbox WHERE reservation_id=$1 AND notification_type='guest_arrival'",[record.id]);
+ assert.equal(outbox.status,'sent');assert.equal(outbox.encrypted_payload,null);assert.equal(outbox.send_payload,null);
+ const optout=marketingOptout({pool,secret:scheduledEnv.CHECKOUT_DIGEST_SECRET});
+ const token=new URL(optout.link('test@example.invalid')).searchParams.get('token');
+ assert.equal(optout.valid(token),true);assert.equal(optout.valid(token.slice(0,-1)+'!'),false);
+ assert.equal(await optout.unsubscribe(token),true);assert.equal(await optout.optedOut(pool,'test@example.invalid'),true);
+});
+
+
+test('public checkout accepts ordinary guests without a discount after verification and protects inventory',async()=>{
+ let otp;const req=request(40);
+ const verification=createGuestVerification({pool,secret:env.CHECKOUT_DIGEST_SECRET,emailConfig:{from:'info@example.invalid',replyTo:'info@example.invalid'},
+  send:async payload=>{otp=payload.text.match(/\b\d{8}\b/)[0];return 'fixture';}});
+ const publicCheckout=createStripeCheckout({pool,load:async()=>({ranges:[],time:Date.now()}),env,stripe,mode:'live',taxQuote,paymentConfiguration:'pmc_Fixture',publicCheckout:true,frontendOrigin:'https://example.invalid'});
+ await assert.rejects(publicCheckout.start(req),/Verify the guest email/);
+ await verification.issue(req,'public-fixture-network');await verification.authorize({...req,verificationCode:otp},'public-fixture-network');
+ const result=await publicCheckout.start(req);assert.equal(result.amountCents,req.expectedPrice.totalBeforeTaxes+req.expectedTaxCents);
+ const req2=request(42);await verification.issue(req2,'public-fixture-network');await verification.authorize({...req2,verificationCode:otp},'public-fixture-network');
+ await assert.rejects(publicCheckout.start(req2),/Another checkout is still pending/);
+ await publicCheckout.guestResult(req.attemptKey,{cancel:true});
+ const next=await publicCheckout.start(req2);assert.equal(next.amountCents,req2.expectedPrice.totalBeforeTaxes+req2.expectedTaxCents);
+ await publicCheckout.guestResult(req2.attemptKey,{cancel:true});
+});
+
 test.after(async()=>db.close());

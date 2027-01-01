@@ -7,23 +7,28 @@ export function liveStripeConfig(env=process.env){
   const secret=env.STRIPE_LIVE_SECRET_KEY;
   const accountId=env.STRIPE_LIVE_ACCOUNT_ID;
   const webhookSecret=env.STRIPE_LIVE_WEBHOOK_SECRET;
-  if(env.STRIPE_LIVE_CHECKOUT_ENABLED==='true')throw Error('Live checkout requires verified taxes, public guest verification and release approval; payment activation is blocked');
+  const publicCheckoutEnabled=env.STRIPE_LIVE_CHECKOUT_ENABLED==='true';
   const privateCheckoutEnabled=env.STRIPE_LIVE_PRIVATE_CHECKOUT_ENABLED==='true';
   const securityEnabled=env.STRIPE_LIVE_SECURITY_ENABLED==='true';
   const ownerTest=ownerTestConfig(env);
-  if(ownerTest&&(privateCheckoutEnabled||securityEnabled||!webhookSecret||!secret||!accountId||(env.CHECKOUT_DIGEST_SECRET||'').length<32))
+  if(ownerTest&&(privateCheckoutEnabled||(!publicCheckoutEnabled&&securityEnabled)||!webhookSecret||!secret||!accountId||(env.CHECKOUT_DIGEST_SECRET||'').length<32))
     throw Error('Owner smoke test must be isolated from general checkout and security mutations, with verified account and webhook configuration');
   if(privateCheckoutEnabled&&(!securityEnabled||env.STRIPE_LIVE_PRIVATE_RELEASE_APPROVED!=='true'||
     env.DEFSTAR_LODGING_TAX_POLICY_VERIFIED!=='true'||env.STRIPE_LIVE_PAYMENT_CONFIGURATION_VERIFIED!=='true'||
     !/^pmc_[A-Za-z0-9]+$/.test(env.STRIPE_LIVE_PAYMENT_CONFIGURATION||'')||
     (env.STRIPE_LIVE_OPERATOR_TOKEN||'').length<32||!webhookSecret||
     (env.CHECKOUT_DIGEST_SECRET||'').length<32))throw Error('Private checkout requires approved release, taxes, security scheduling, payment configuration, and operator access');
+  if(publicCheckoutEnabled&&(privateCheckoutEnabled||!securityEnabled||env.STRIPE_LIVE_PUBLIC_RELEASE_APPROVED!=='true'||
+    env.DEFSTAR_LODGING_TAX_POLICY_VERIFIED!=='true'||env.STRIPE_LIVE_PAYMENT_CONFIGURATION_VERIFIED!=='true'||
+    !/^pmc_[A-Za-z0-9]+$/.test(env.STRIPE_LIVE_PAYMENT_CONFIGURATION||'')||!webhookSecret||
+    (env.CHECKOUT_DIGEST_SECRET||'').length<32||env.DEFSTAR_CONFIRMATION_EMAIL_ENABLED!=='true'||env.DEFSTAR_SCHEDULED_EMAIL_ENABLED!=='true'))
+    throw Error('Public checkout blocked pending release approval, taxes, security scheduling, Stripe payment configuration and guest email verification');
   if(securityEnabled&&(env.STRIPE_LIVE_SECURITY_RELEASE_APPROVED!=='true'||env.STRIPE_LIVE_SCHEDULER_VERIFIED!=='true'||!webhookSecret))throw Error('Security authorization activation requires reviewed release and durable scheduling');
   if(!secret&&!accountId&&!webhookSecret&&!securityEnabled)return null;
   if(!secret||!/^rk_live_[A-Za-z0-9]+$/.test(secret))throw Error('A restricted live Stripe key is required');
   if(!/^acct_[A-Za-z0-9]+$/.test(accountId||''))throw Error('The intended live Stripe account ID is required');
   if(webhookSecret&&!/^whsec_[A-Za-z0-9]+$/.test(webhookSecret))throw Error('Invalid live endpoint signing secret');
-  return {secret,accountId,webhookConfigured:Boolean(webhookSecret),securityEnabled,privateCheckoutEnabled,ownerTest};
+  return {secret,accountId,webhookConfigured:Boolean(webhookSecret),securityEnabled,privateCheckoutEnabled,publicCheckoutEnabled,ownerTest};
 }
 
 export async function verifyLiveStripeConnection(env=process.env,{fetcher=fetch}={}){

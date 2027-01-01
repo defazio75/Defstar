@@ -7,12 +7,12 @@ import {OWNER_TEST_CONFIGURATION} from '../owner-live-test.mjs';
 const fail=(code,message)=>{throw new CheckoutError(code,message);};
 const idOf=x=>typeof x==='string'?x:x?.id;
 const validIntent=id=>typeof id==='string'&&/^pi_[A-Za-z0-9]+$/.test(id);
-export function createStripeCheckout({pool,load,env,stripe,frontendOrigin,mode='test',taxQuote=null,paymentConfiguration=null,ownerTestOnly=false,confirmationWorker=null}){
+export function createStripeCheckout({pool,load,env,stripe,frontendOrigin,mode='test',taxQuote=null,paymentConfiguration=null,ownerTestOnly=false,ownerTestAllowed=false,publicCheckout=false,confirmationWorker=null}){
   if(!['test','live'].includes(mode))throw Error('Invalid payment mode');
   const live=mode==='live';
   const validSession=id=>typeof id==='string'&&new RegExp('^cs_'+mode+'_[A-Za-z0-9]+$').test(id);
   // Reconciliation can run with starts disabled (for existing live payments).
-  const engine=live&&!taxQuote?null:createCheckoutEngine({pool,load,env,stripeMode:mode,taxQuote,paymentConfiguration,ownerTestOnly});
+  const engine=live&&!taxQuote?null:createCheckoutEngine({pool,load,env,stripeMode:mode,taxQuote,paymentConfiguration,ownerTestOnly,ownerTestAllowed,publicCheckout});
   const tokenDigest=key=>createHmac('sha256',env.CHECKOUT_DIGEST_SECRET).update('attempt\0'+key).digest('hex');
   const select=`SELECT r.id,r.reference,r.property_slug,r.state AS reservation_state,
     r.check_in::text,r.check_out::text,r.guests,r.bringing_pets,r.lodging_cents,r.discount_cents,r.cleaning_cents,r.pet_fee_cents,
@@ -34,7 +34,7 @@ export function createStripeCheckout({pool,load,env,stripe,frontendOrigin,mode='
       client_reference_id:row.reference,'metadata[defstar_reference]':row.reference,'metadata[defstar_mode]':mode,
       'payment_intent_data[metadata][defstar_reference]':row.reference,'payment_intent_data[metadata][defstar_mode]':mode,expires_at:String(Math.floor(new Date(row.expires_at)/1000)),
       success_url:frontendOrigin+'/booking-result/?result=success',cancel_url:frontendOrigin+'/booking-result/?result=cancel',
-      'automatic_tax[enabled]':'false','allow_promotion_codes':'false'};
+      'automatic_tax[enabled]':'false','allow_promotion_codes':'false',...(live?{'adaptive_pricing[enabled]':'false'}:{})};
     if(live){
       // The owner-only $1 test uses account-default dynamic methods, with
       // no saved card and no authorization. Ordinary live bookings require

@@ -18,8 +18,11 @@ export async function liveCheckoutRequest(action,token,input){
 export default function StripeLiveCheckout({stay,trip,guestDetails,version,tax,securityConsent,securityRequired,availabilityId}){
   const [mode,setMode]=useState('loading');
   const ownerTest=mode==='owner_test'&&tax?.totalCents===100&&!securityRequired&&/^OWNERTEST-[A-F0-9]{32,48}$/i.test(trip.code||'');
-  const ready=mode==='private'||ownerTest;
+  const publicCheckout=mode==='public';
+  const ready=publicCheckout||mode==='private'||ownerTest;
   const [token,setToken]=useState('');
+  const [verificationSent,setVerificationSent]=useState(false);
+  const [verificationCode,setVerificationCode]=useState('');
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const attempt=useRef(null),inFlight=useRef(false);
@@ -30,20 +33,25 @@ export default function StripeLiveCheckout({stay,trip,guestDetails,version,tax,s
     return ()=>controller.abort();
   },[]);
   async function pay(){
-    if(!ready||!tax||!(ownerTest||token.trim())||securityRequired&&!securityConsent||inFlight.current)return;
+    if(!ready||!tax||!(publicCheckout||ownerTest||token.trim())||securityRequired&&!securityConsent||inFlight.current)return;
     setError('');inFlight.current=true;setBusy(true);
     try{
       if(!attempt.current){
         // Do not overwrite an unresolved attempt after closing/reopening the dialog.
         if(sessionStorage.getItem(liveAttemptStorage))throw Error('A previous checkout may still be open. Check its status before starting another.');
-        attempt.current=newAttempt();sessionStorage.setItem(liveAttemptStorage,attempt.current);sessionStorage.removeItem(liveConfirmationStorage);
+        attempt.current=newAttempt();
       }
       const input=liveCheckoutInput({stay,trip,guestDetails,version,tax,attemptKey:attempt.current,
         securityConsent:{accepted:securityConsent,version:SECURITY_CONSENT_VERSION}});
-      const result=await liveCheckoutRequest('start',ownerTest?trip.code.trim().toUpperCase():token.trim(),input);
+      if(publicCheckout&&!verificationSent){
+        await liveCheckoutRequest('verify-email',null,input);setVerificationSent(true);return;
+      }
+      if(publicCheckout&&!/^\d{8}$/.test(verificationCode))throw Error('Enter the eight-digit code from your email.');
+      sessionStorage.setItem(liveAttemptStorage,attempt.current);sessionStorage.removeItem(liveConfirmationStorage);
+      const result=await liveCheckoutRequest('start',publicCheckout?null:ownerTest?trip.code.trim().toUpperCase():token.trim(),publicCheckout?{...input,verificationCode}:input);
       if(result.amountCents!==tax.totalCents)throw Error('The payment total could not be verified. Check checkout status.');
       window.location.assign(result.checkoutUrl?secureCheckoutUrl(result.checkoutUrl):'/booking-result/');
-    }catch(e){setError(e.message||'Unable to open secure checkout. Retry the same attempt.');}
+    }catch(e){if(publicCheckout&&!verificationSent)attempt.current=null;setError(e.message||'Unable to open secure checkout. Retry the same attempt.');}
     finally{setBusy(false);inFlight.current=false;}
   }
   return <>
@@ -52,8 +60,13 @@ export default function StripeLiveCheckout({stay,trip,guestDetails,version,tax,s
       <div className={styles.reviewNotice}><strong>Private operator checkout</strong><p>This is the live Stripe account. Continue only with an authorized real reservation; submitting payment on Stripe will charge the booking total.</p></div>
       <label>Operator access code<input type="password" autoComplete="off" value={token} onChange={e=>setToken(e.target.value)} disabled={busy}/></label>
     </div>}
+    {publicCheckout&&verificationSent&&<div className={styles.bookingForm}>
+      <label>Email verification code<input inputMode="numeric" autoComplete="one-time-code" value={verificationCode} maxLength={8} onChange={e=>setVerificationCode(e.target.value.replace(/\D/g,''))} disabled={busy}/></label>
+      <p className={styles.finePrint}>We sent a code to {guestDetails.email}. Enter it to verify your email and continue to Stripe.</p>
+      <button type="button" className={styles.secondary} disabled={busy||Boolean(typeof window!=='undefined'&&sessionStorage.getItem(liveAttemptStorage))} onClick={()=>{attempt.current=null;setVerificationSent(false);setVerificationCode('');setError('');}}>Start verification again</button>
+    </div>}
     {error&&<p className={styles.error} role="alert">{error} <a href="/booking-result/">Check checkout status</a></p>}
-    <button type="button" className={styles.primary} disabled={!ready||!tax||!(ownerTest||token.trim())||securityRequired&&!securityConsent||busy} onClick={pay} aria-describedby={availabilityId}>{busy?'Opening secure checkout…':'Continue to secure payment'} <span aria-hidden="true">→</span></button>
+    <button type="button" className={styles.primary} disabled={!ready||!tax||!(publicCheckout||ownerTest||token.trim())||securityRequired&&!securityConsent||busy||(publicCheckout&&verificationSent&&!/^\d{8}$/.test(verificationCode))} onClick={pay} aria-describedby={availabilityId}>{busy?'Please wait…':publicCheckout&&!verificationSent?'Verify email to continue':'Continue to secure payment'} <span aria-hidden="true">→</span></button>
     <p id={availabilityId} className={styles.finePrint}>{mode==='loading'?'Checking secure checkout availability…':ready?'Stripe handles card details. Payment and availability are verified on the server before a reservation is confirmed.':<>Secure checkout is unavailable for this reservation. No reservation, payment or security authorization has been made. For booking assistance, call <a href={contact.phoneHref}>{contact.phoneDisplay}</a>.</>}</p>
   </>;
 }

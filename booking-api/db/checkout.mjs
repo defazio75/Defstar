@@ -53,7 +53,7 @@ function holdResponse(row,price) {
 // Internal engine only. No public mutation route, email, payment, or confirmation
 // is exposed in phase 3. Future caller must verify guest/session and abuse controls
 // before it can invoke this function; never accept a client-chosen source or price.
-export function createCheckoutEngine({pool,load,env=process.env,stripePreview=false,stripeMode=null,taxQuote=null,paymentConfiguration=null,ownerTestOnly=false}={}) {
+export function createCheckoutEngine({pool,load,env=process.env,stripePreview=false,stripeMode=null,taxQuote=null,paymentConfiguration=null,ownerTestOnly=false,ownerTestAllowed=false,publicCheckout=false}={}) {
   const mode=stripeMode||(stripePreview?'test':null);
   if(mode!==null&&!['test','live'].includes(mode))throw Error('Invalid checkout mode');
   const live=mode==='live';
@@ -86,8 +86,9 @@ export function createCheckoutEngine({pool,load,env=process.env,stripePreview=fa
       const currentEnv=await managedEnv(client,env);
       const owner=ownerTestConfig(currentEnv);
       const ownerCode=ownerTestCodeMatches(owner,code);
-      if(ownerTestOnly&&(!ownerCode||details.email.toLowerCase()!==owner.email))fail('DISCOUNT_UNAVAILABLE','Owner test code and owner email are required.');
-      if(!ownerTestOnly&&ownerCode)fail('DISCOUNT_UNAVAILABLE','Owner test checkout is not available here.');
+      const isOwnerTest=ownerTestOnly||(ownerTestAllowed&&ownerCode);
+      if(isOwnerTest&&(!ownerCode||details.email.toLowerCase()!==owner.email))fail('DISCOUNT_UNAVAILABLE','Owner test code and owner email are required.');
+      if(!isOwnerTest&&ownerCode)fail('DISCOUNT_UNAVAILABLE','Owner test checkout is not available here.');
       if(!dbProperty?.active||dbProperty.capacity!==property.capacity)fail('AVAILABILITY_UNKNOWN','Availability could not be verified.');
       const {rows:[clock]}=await client.query('SELECT clock_timestamp() AS now');
       const now=new Date(clock.now),today=propertyToday(now),age=now.getTime()-calendar.time;
@@ -113,7 +114,20 @@ export function createCheckoutEngine({pool,load,env=process.env,stripePreview=fa
       }
       // A single-use promotion is locked by the cottage property row. Retry
       // of the original attempt above is permitted, a distinct attempt is not.
-      if(ownerTestOnly&&!ownerTestEligible(owner,{slug,start,end,bringingPets,code},now.getTime()))fail('DISCOUNT_UNAVAILABLE','Owner test code is expired or not valid for these dates.');
+      if(isOwnerTest&&!ownerTestEligible(owner,{slug,start,end,bringingPets,code},now.getTime()))fail('DISCOUNT_UNAVAILABLE','Owner test code is expired or not valid for these dates.');
+      if(publicCheckout){
+        // Under the same global settings lock as reservation creation, permit
+        // only one unresolved inventory hold per verified email and at most
+        // three per network. A fresh checkout cannot bypass the limits.
+        const {rows:[verification]}=await client.query('SELECT email_digest,network_digest FROM defstar.guest_checkout_verifications WHERE attempt_digest=$1 AND verified_at IS NOT NULL AND expires_at>clock_timestamp()',[key]);
+        if(!verification)fail('VERIFICATION_REQUIRED','Verify the guest email before starting payment.');
+        const {rows:[limits]}=await client.query(`SELECT count(*) FILTER (WHERE v.email_digest=$1)::int AS emails,
+          count(*) FILTER (WHERE v.network_digest=$2)::int AS networks
+          FROM defstar.guest_checkout_verifications v JOIN defstar.checkout_attempts a ON a.attempt_digest=v.attempt_digest
+          JOIN defstar.reservations r ON r.id=a.reservation_id WHERE r.state='held'
+          AND (r.hold_expires_at>clock_timestamp() OR EXISTS(SELECT 1 FROM defstar.stripe_checkouts s WHERE s.reservation_id=r.id AND s.state IN ('creating','open','review')))`,[verification.email_digest,verification.network_digest]);
+        if(limits.emails>=1||limits.networks>=3)fail('RATE_LIMITED','Another checkout is still pending. Complete or cancel it before trying again.');
+      }
       const blocks=await localAvailability(client,slug,start,end);
       const quote=buildQuote({slug,property,start,end,guests,bringingPets,code,today,
         calendar:{ranges:[...calendar.ranges,...blocks]},env:currentEnv});
@@ -128,10 +142,10 @@ export function createCheckoutEngine({pool,load,env=process.env,stripePreview=fa
         if(tax.taxCents!==expectedTax)fail('PRICE_CHANGED','Taxes have changed. Please review the full price.');
       }
 
-      if(ownerTestOnly&&(!quote.ownerTest||price.securityAuthorizationCents!==0||price.cleaningFeeCents!==0||price.petFeeCents!==0||
+      if(isOwnerTest&&(!quote.ownerTest||price.securityAuthorizationCents!==0||price.cleaningFeeCents!==0||price.petFeeCents!==0||
           price.totalBeforeTaxes!==93||tax?.taxCents!==7))fail('PRICE_CHANGED','Owner test must total exactly $1.00 with no card authorization.');
       let promotionId=null;
-      if(ownerTestOnly){
+      if(isOwnerTest){
         const rule=digest(secret,'owner-live-test',owner.code);
         const {rows:[promo]}=await client.query(`INSERT INTO defstar.promotions(code_digest,label,kind,value,active,max_uses)
           VALUES($1,'Private one-use live payment test','fixed',100,true,1)
@@ -171,7 +185,7 @@ export function createCheckoutEngine({pool,load,env=process.env,stripePreview=fa
         reservation.pre_tax_total_cents!==price.totalBeforeTaxes)fail('PRICE_CHANGED','Price could not be verified.');
       if(mode)await client.query(
         'INSERT INTO defstar.stripe_checkouts(reservation_id,amount_cents,expires_at,provider_mode,security_consent_at,tax_snapshot,payment_configuration) VALUES($1,$2,$3,$4,CASE WHEN $5::boolean THEN clock_timestamp() ELSE NULL END,$6::jsonb,$7)',
-        [reservation.id,price.totalBeforeTaxes+(tax?.taxCents??0),reservation.hold_expires_at,mode,consent,tax?JSON.stringify(tax):null,live?paymentConfiguration:null]);
+        [reservation.id,price.totalBeforeTaxes+(tax?.taxCents??0),reservation.hold_expires_at,mode,consent,tax?JSON.stringify(tax):null,live?(isOwnerTest?OWNER_TEST_CONFIGURATION:paymentConfiguration):null]);
       for(const {date,cents} of price.lineItems)await client.query(
         'INSERT INTO defstar.reservation_rates(reservation_id,night,rate_cents) VALUES($1,$2,$3)',[reservation.id,date,cents]);
       const terms=rentalAgreement({slug,name:dbProperty.name,location:'Huron, Ohio',guests:dbProperty.capacity});
@@ -182,7 +196,7 @@ export function createCheckoutEngine({pool,load,env=process.env,stripePreview=fa
          JSON.stringify({name:details.name,email:details.email,phone:details.phone,property:slug,start,end,guests,bringingPets,petDetails:details.petDetails,...(consent?{securityConsent:{version:SECURITY_CONSENT_VERSION,text:SECURITY_CONSENT_TEXT,accepted:true}}:{})})]);
       await client.query('INSERT INTO defstar.checkout_attempts(attempt_digest,request_digest,reservation_id) VALUES($1,$2,$3)',[key,fingerprint,reservation.id]);
       await client.query("INSERT INTO defstar.reservation_events(reservation_id,event_type,actor,details) VALUES($1,'checkout_hold_created','checkout',$2::jsonb)",
-        [reservation.id,JSON.stringify({agreementVersion:AGREEMENT_VERSION,holdMinutes,calendarSyncedAt:iso(calendar.time),...(ownerTestOnly?{ownerLiveTest:true}: {})})]);
+        [reservation.id,JSON.stringify({agreementVersion:AGREEMENT_VERSION,holdMinutes,calendarSyncedAt:iso(calendar.time),...(isOwnerTest?{ownerLiveTest:true}: {})})]);
       await client.query('COMMIT');
       return holdResponse(reservation,price);
     }catch(e){

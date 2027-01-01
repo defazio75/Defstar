@@ -725,3 +725,13 @@ preview uses fictional booking and compliance-footer details. This marketing
 email is not scheduled or sent yet. Before enabling it, configure the business
 postal address and working marketing opt-out/suppression, verify that SAVE10 is
 still applicable, and implement a retry-safe post-checkout schedule.
+
+### Public checkout candidate and scheduled communications (January 2027)
+
+The public route is separate from private operator checkout. It sends a short-lived email verification code through Resend before creating an inventory hold. Verification is persisted with keyed digests, exact reviewed request binding, issuance/guess limits, and single pending reservation limits. Guests do not need a DefStar account or discount code. The private, rotating single-use $1 owner test remains restricted to the existing owner email, cottage, one night, no pets.
+
+New public starts require all existing tax, live Stripe account, payment method configuration, security consent, scheduler and webhook gates plus STRIPE_LIVE_CHECKOUT_ENABLED and STRIPE_LIVE_PUBLIC_RELEASE_APPROVED. Do not enable the latter two until the approved card-compatible live payment configuration, permissions, email delivery, actual always-on compute, scheduler, and end-to-end live test have been verified. Existing checkout status remains accessible via the random attempt capability.
+
+DEFSTAR_SCHEDULED_EMAIL_ENABLED enables the durable date-derived outbox worker alongside the existing confirmation sender. Arrival guides become due at 10 AM Eastern the day before arrival, including same-day paid reservations as soon as possible. Checkout messages become due at 10 AM Eastern on checkout day. Only paid active reservations are eligible. A retry uses the same provider idempotency key and encrypted payload; a superseded recipient/date prevents retry. Door codes are loaded from managed property details at send time. A cancellation after an email was already delivered cannot recall access instructions; rotate the physical lock if appropriate.
+
+Checkout thank-you messages include the promotional template only when DEFSTAR_MARKETING_POSTAL_ADDRESS is configured and the recipient has not opted out. A signed unsubscribe link offers opt-out with a confirmation click. Otherwise the guest receives the transactional thanks and actual security-hold status without advertising. Never fake an applied or released authorization.

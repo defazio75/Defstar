@@ -33,3 +33,26 @@ test('only authenticated private operator can invoke checkout; readiness exposes
   assert.equal((await post('Bearer '+token)).status,200);assert.equal(starts,1);
  }finally{await new Promise(r=>server.close(r));}
 });
+test('public activation is gated independently of owner and operator modes',()=>{
+ const base={STRIPE_LIVE_SECRET_KEY:['rk','live','Fixture'].join('_'),STRIPE_LIVE_ACCOUNT_ID:'acct_Fixture',STRIPE_LIVE_WEBHOOK_SECRET:'whsec_Fixture',
+  STRIPE_LIVE_CHECKOUT_ENABLED:'true',STRIPE_LIVE_SECURITY_ENABLED:'true',STRIPE_LIVE_PUBLIC_RELEASE_APPROVED:'true',STRIPE_LIVE_SECURITY_RELEASE_APPROVED:'true',
+  STRIPE_LIVE_SCHEDULER_VERIFIED:'true',DEFSTAR_LODGING_TAX_POLICY_VERIFIED:'true',STRIPE_LIVE_PAYMENT_CONFIGURATION_VERIFIED:'true',STRIPE_LIVE_PAYMENT_CONFIGURATION:'pmc_Fixture',CHECKOUT_DIGEST_SECRET:'y'.repeat(32),DEFSTAR_CONFIRMATION_EMAIL_ENABLED:'true',DEFSTAR_SCHEDULED_EMAIL_ENABLED:'true'};
+ assert.equal(liveStripeConfig(base).publicCheckoutEnabled,true);
+ assert.throws(()=>liveStripeConfig({...base,DEFSTAR_CONFIRMATION_EMAIL_ENABLED:'false'}),/blocked/);
+ assert.throws(()=>liveStripeConfig({...base,STRIPE_LIVE_SCHEDULER_VERIFIED:'false'}),/scheduling/);
+ assert.throws(()=>liveStripeConfig({...base,STRIPE_LIVE_PRIVATE_CHECKOUT_ENABLED:'true'}));
+});
+test('public checkout does not ask for a discount or owner code, but requires email verification before holding inventory',async()=>{
+ let starts=0,issued=0;
+ const routes=liveRoutes({checkout:{start:async()=>{starts++;return {mode:'live',amountCents:123};}},security:{},webhookSecret:'whsec_Fixture',startsEnabled:true,
+ guestVerification:{issue:async()=>{issued++;return{mode:'live',verificationSent:true}},authorize:async(input)=>{if(input.verificationCode!=='12345678')throw new Error('invalid');}}});
+ const server=createServer({getLiveRoutes:()=>routes});await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ try{
+  const api='http://127.0.0.1:'+server.address().port+'/v1/stripe-live/';
+  const post=(action,input)=>fetch(api+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input)});
+  assert.deepEqual(await (await fetch(api+'availability')).json(),{mode:'public'});
+  assert.equal((await post('start',{})).status,503);assert.equal(starts,0);
+  assert.equal((await post('verify-email',{})).status,200);assert.equal(issued,1);assert.equal(starts,0);
+  assert.equal((await post('start',{verificationCode:'12345678'})).status,200);assert.equal(starts,1);
+ }finally{await new Promise(r=>server.close(r));}
+});

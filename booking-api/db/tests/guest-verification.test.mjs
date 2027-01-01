@@ -1,0 +1,24 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {PGlite} from '@electric-sql/pglite';
+import {readFile} from 'node:fs/promises';
+import {createGuestVerification} from '../../guest-checkout-verification.mjs';
+const db=new PGlite();
+for(const name of ['001_reservations.sql','002_checkout_holds.sql','011_public_checkout.sql'])await db.exec(await readFile(new URL('../migrations/'+name,import.meta.url),'utf8'));
+const pool={query:(...args)=>db.query(...args),connect:async()=>({query:(...args)=>db.query(...args),release(){}})};
+let otp,emails=0;
+const verify=createGuestVerification({pool,secret:'x'.repeat(32),emailConfig:{from:'info@example.com',replyTo:'info@example.com'},send:async(payload)=>{emails++;otp=payload.text.match(/\b\d{8}\b/)[0];return 'test';}});
+const input={attemptKey:'a'.repeat(64),slug:'nickel-plate-beach-cottage',start:'2027-01-04',end:'2027-01-05',bringingPets:false,guestDetails:{name:'Test Guest',email:'guest@example.com',phone:'5551234567',notes:'',petDetails:''}};
+test('verify exact booking, hash private data, reject no code and changed dates, rate-limit reissue',async()=>{
+ assert.equal((await verify.issue(input,'net')).verificationSent,true);
+ await assert.rejects(verify.authorize(input,'net'),/eight-digit/);
+ await assert.rejects(verify.authorize({...input,start:'2027-01-05',verificationCode:otp},'net'),/incorrect/);
+ await assert.rejects(verify.authorize({...input,verificationCode:otp},'other'),/incorrect/);
+ await verify.authorize({...input,verificationCode:otp},'net');
+ await verify.authorize({...input,verificationCode:otp},'net');
+ await assert.rejects(verify.issue(input,'net'),/already requested/);
+ assert.equal(emails,1);
+ const {rows:[row]}=await db.query('SELECT * FROM defstar.guest_checkout_verifications');
+ assert.ok(row.verified_at);assert.ok(!JSON.stringify(row).includes('guest@example.com'));assert.ok(!JSON.stringify(row).includes(otp));
+});
+test.after(async()=>{await db.close();});

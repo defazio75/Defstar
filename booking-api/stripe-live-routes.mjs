@@ -10,14 +10,14 @@ async function body(req,limit){
   for await(const chunk of req){size+=chunk.length;if(size>limit)throw new CheckoutError('TOO_LARGE','Request too large');chunks.push(chunk);}
   return Buffer.concat(chunks);
 }
-export function liveRoutes({checkout,security,webhookSecret,operatorToken=null,startsEnabled=false,ownerTestOnly=false,getOperatorToken=null}){
+export function liveRoutes({checkout,security,webhookSecret,operatorToken=null,startsEnabled=false,ownerTestOnly=false,getOperatorToken=null,guestVerification=null}){
   if(!webhookSecret?.startsWith('whsec_'))throw Error('Live webhook signing secret required');
-  if(startsEnabled&&(!operatorToken||operatorToken.length<32))throw Error('Private checkout access required');
+  if(startsEnabled&&!guestVerification&&(!operatorToken||operatorToken.length<32))throw Error('Private checkout access required');
   const tokenHash=operatorToken?hash('Bearer '+operatorToken):null;
   let calls=0,windowStart=Date.now(),guestCalls=0,guestWindowStart=Date.now(),authCalls=0,authWindowStart=Date.now();
   return {async handle(req,url,send){
     const action=url.pathname.slice('/v1/stripe-live/'.length);
-    if(action==='availability'&&req.method==='GET')return send(200,{mode:startsEnabled?(ownerTestOnly?'owner_test':'private'):'disabled'});
+    if(action==='availability'&&req.method==='GET')return send(200,{mode:startsEnabled?(guestVerification?'public':ownerTestOnly?'owner_test':'private'):'disabled'});
     if(req.method!=='POST')return send(405,{error:'Method not allowed'});
     if(action==='webhook'){
       let event;
@@ -39,6 +39,23 @@ export function liveRoutes({checkout,security,webhookSecret,operatorToken=null,s
       }catch(e){
         if(e instanceof CheckoutError&&e.code==='NOT_FOUND')return send(404,{error:'No matching checkout.',code:'NOT_FOUND'});
         return send(503,{error:'We are still verifying your reservation. Please check again.'});
+      }
+    }
+    if(guestVerification&&['verify-email','start'].includes(action)){
+      if(!startsEnabled)return send(503,{error:'Online checkout is not enabled'});
+      if(Date.now()-windowStart>=60000){calls=0;windowStart=Date.now();}
+      if(++calls>60)return send(429,{error:'Too many checkout requests. Wait a minute.'});
+      try{
+        let input;try{input=JSON.parse((await body(req,32*1024)).toString('utf8'));}catch{return send(400,{error:'Invalid request'});}
+        // Render supplies the client address at its proxy boundary. Also apply
+        // durable email and global limits; the network limit isn't identity.
+        const network=String(req.headers['x-forwarded-for']||req.socket.remoteAddress||'unknown').split(',').at(-1).trim().slice(0,128);
+        if(action==='verify-email')return send(200,await guestVerification.issue(input,network));
+        await guestVerification.authorize(input,network);
+        return send(200,await checkout.start(input));
+      }catch(e){
+        if(e instanceof CheckoutError)return send(e.code==='RATE_LIMITED'?429:e.code==='VERIFICATION_REQUIRED'?403:409,{error:e.message,code:e.code});
+        return send(503,{error:'Checkout could not be verified. Please retry.'});
       }
     }
     if(!['start','status','cancel'].includes(action))return send(404,{error:'Not found'});
