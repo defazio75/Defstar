@@ -3,12 +3,8 @@ import InquiryForm from "../inquiry-form";
 import { contact } from "../contact-details";
 import Navbar from "../../components/Navbar";
 import Footer from "../../components/Footer";
+import ServicesGrid from "./services-grid";
 
-const services = [
-  { title: "Earn smarter.", label: "Revenue management", description: "Dynamic pricing, listing optimization and a stay-length strategy built around your property and its market." },
-  { title: "Host better.", label: "Guest experience", description: "From the first inquiry to checkout, we handle guest communication, reservations and the details that make a stay memorable." },
-  { title: "Worry less.", label: "Property care", description: "Local cleaning and maintenance coordination, property oversight and clear reporting keep you informed without the daily workload." },
-];
 const steps = [
   ["Review", "We evaluate your property, local market and rental potential."],
   ["Plan", "We recommend a pricing and rental strategy tailored to your home."],
@@ -49,19 +45,14 @@ export default function OwnersPage() {
 
         <section id="services" className={styles.services} aria-labelledby="service-heading">
           <div className={styles.sectionHeading}>
-            <div><p className={styles.eyebrow}>Full-service management</p><h2 id="service-heading">Your home, in good hands.</h2></div>
-            <p>Everything it takes to run a successful rental, handled by one dedicated management partner.</p>
+            <div><p className={styles.eyebrow}>Full-service management</p><h2 id="service-heading">Everything your rental needs.</h2></div>
+            <div className={styles.managementFee}>
+              <strong>20%</strong>
+              <div><b>of short-term rental revenue</b><p>All seven management services included.</p></div>
+            </div>
           </div>
-          <div className={styles.serviceGrid}>
-            {services.map((service, index) => (
-              <article className={styles.service} key={service.title}>
-                <div className={styles.serviceIcon} aria-hidden="true">{["↗", "✺", "⌂"][index]}</div>
-                <p className={styles.serviceLabel}>{service.label}</p>
-                <h3>{service.title}</h3>
-                <p>{service.description}</p>
-              </article>
-            ))}
-          </div>
+          <ServicesGrid />
+          <p className={styles.serviceFeeNote}>Cleaning and maintenance coordination are included. Actual cleaning, repair and other third-party operating costs are billed separately.</p>
         </section>
 
         <section id="pricing" className={styles.feature} aria-labelledby="strategy-heading">
@@ -76,7 +67,7 @@ export default function OwnersPage() {
               <div><span>Short-term rentals</span><strong>20% <small>of revenue</small></strong><p>Vacation stays &amp; flexible nightly rates.</p></div>
               <div><span>Mid-term rentals</span><strong>10% <small>of revenue</small></strong><p>Extended stays of 30 days or more.</p></div>
             </div>
-            <p className={styles.feeNote}>Cleaning and maintenance billed separately.</p>
+            <p className={styles.feeNote}>All seven short-term rental management services are included in the 20% fee. Actual cleaning and maintenance costs are billed separately.</p>
             <a href="#contact" className={styles.textLink}>Discuss your property <span aria-hidden="true">↓</span></a>
           </div>
         </section>
