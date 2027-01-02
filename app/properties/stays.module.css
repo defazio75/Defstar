@@ -36,6 +36,13 @@
 .cardAction { display: flex; gap: 14px; align-items: center; justify-content: space-between; padding: 13px 15px; font-size: .9rem; font-weight: 750; background: #f2cd91; border-radius: 6px; margin-top: auto; color: #142d38; }
 .cardBody p:last-of-type { margin-bottom: 12px; }
 .cardAction:hover { background: #ffe1aa; }
+.cardMapSection { padding: 16px clamp(18px, 3vw, 27px) 22px; border-top: 1px solid #e4ded3; }
+.cardMapHeader { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; margin: 0 0 12px; }
+.cardMapHeader h4 { margin: 0; color: #173442; font-size: .97rem; font-weight: 700; }
+.cardMapLink { color: #245e68; font-size: .82rem; font-weight: 700; }
+.cardMapLink:hover { text-decoration: underline; text-underline-offset: 3px; }
+.cardMapLink:focus-visible { outline: 3px solid #2c7783; outline-offset: 3px; }
+.cardMap { display: block; width: 100%; max-width: 100%; height: clamp(230px, 23vw, 300px); border: 1px solid #d9ded6; border-radius: 9px; background: #e5ebe5; }
 .detailHeading { margin-bottom: 24px; display: grid; gap: 10px; }
 .detailHeading h1 { font-size: clamp(2.7rem, 5vw, 4.4rem); }
 .detailHeading .kicker { margin: 0; }
