@@ -1,0 +1,58 @@
+.compact, .detail { min-width: 0; color: #173442; }
+.detail { margin-bottom: 34px; }
+.frame { position: relative; overflow: hidden; background: #e5ebe5; }
+.detail .frame { border-radius: 14px; }
+.collage {
+  display: grid;
+  grid-template-columns: minmax(0, 1.8fr) repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+  aspect-ratio: 2.45;
+  animation: reveal .5s ease-out;
+}
+.compact .collage { grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr); aspect-ratio: 16/10; gap: 3px; }
+.mainTile, .smallTile { position: relative; min-width: 0; min-height: 0; display: block; border: 0; padding: 0; background: #e5ebe5; overflow: hidden; cursor: pointer; }
+.mainTile { grid-row: span 2; }
+.image { width: 100%; height: 100%; overflow: hidden; }
+.image img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.mainTile:focus-visible, .smallTile:focus-visible { outline: 3px solid #f2cd91; outline-offset: -4px; z-index: 1; }
+.homeLabel, .nearby { position: absolute; top: 12px; left: 12px; padding: 6px 10px; color: #173442; background: #fffdf8ee; font-size: .72rem; font-weight: 700; border-radius: 4px; pointer-events: none; }
+.nearby { top: auto; bottom: 7px; left: 7px; padding: 4px 7px; font-size: .68rem; }
+.zoom { position: absolute; top: 9px; right: 9px; color: white; background: #173442aa; border-radius: 50%; width: 28px; height: 28px; display: grid; place-items: center; opacity: 0; font-size: 1rem; transition: opacity .2s; }
+.mainTile:hover .zoom, .smallTile:hover .zoom, .mainTile:focus-visible .zoom, .smallTile:focus-visible .zoom { opacity: 1; }
+.controls { display: flex; align-items: center; gap: 3px; position: absolute; bottom: 10px; right: 10px; border-radius: 24px; background: #173442ed; color: #fff; padding: 3px; box-shadow: 0 2px 9px #0003; }
+.controls button, .lightboxBar button, .close { display: grid; place-items: center; border: 0; color: inherit; background: transparent; border-radius: 50%; width: 36px; height: 36px; cursor: pointer; font-size: 28px; line-height: 1; font-weight: 500; }
+.controls button:hover, .controls button:focus-visible, .lightboxBar button:hover, .close:hover { background: #ffffff28; }
+.controls button:focus-visible, .lightboxBar button:focus-visible, .close:focus-visible { outline: 2px solid #f2cd91; outline-offset: -2px; }
+.controls .toggle { font-size: 14px; border-left: 1px solid #ffffff40; border-radius: 0 50% 50% 0; }
+.indicator { font-size: .76rem; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 36px; text-align: center; }
+.galleryNote { display: flex; justify-content: space-between; gap: 10px; font-size: .8rem; font-weight: 600; color: #52656c; margin-top: 10px; }
+.lightbox { background: #132b35; color: #fffdf8; border: 0; padding: 0; border-radius: 12px; width: min(1120px, calc(100vw - 24px)); max-width: none; max-height: calc(100dvh - 24px); overflow: auto; margin: auto; }
+.lightbox::backdrop { background: #0d1c24eb; }
+.lightboxInner { position: relative; }
+.fullImage { width: 100%; height: min(72dvh, 760px); background: #0d1c24; }
+.fullImage img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.lightboxBar { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; padding: 10px; gap: 10px; text-align: center; }
+.lightboxBar button { width: 44px; height: 44px; font-size: 34px; }
+.lightboxBar div { display: grid; gap: 5px; font-size: .95rem; }
+.lightboxBar div span { font-size: .78rem; opacity: .8; }
+.close { position: absolute; top: 10px; right: 10px; background: #173442ec; font-size: 27px; z-index: 1; width: 40px; height: 40px; }
+@keyframes reveal { from { opacity: .45; } to { opacity: 1; } }
+@media (max-width: 680px) {
+  .detail .collage { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: 3fr 1fr; aspect-ratio: 4/3; gap: 3px; }
+  .detail .mainTile { grid-row: 1; grid-column: 1 / -1; }
+  .detail .smallTile { grid-row: 2; }
+  .detail .controls { bottom: calc(25% + 8px); }
+  .detail .frame { border-radius: 10px; }
+  .detail { margin-bottom: 24px; }
+  .homeLabel { top: 8px; left: 8px; }
+  .nearby { font-size: .61rem; padding: 3px 5px; left: 4px; bottom: 4px; }
+}
+@media (prefers-reduced-motion: reduce) { .collage { animation: none; } .zoom { transition: none; } }
+.galleryNote { align-items: center; }
+.allPhotosButton { color: #245e68; border: 1px solid #cfd9d2; border-radius: 7px; padding: 9px 13px; background: #fffdf8; font-weight: 700; font-size: .82rem; cursor: pointer; }
+.allPhotosButton:hover { border-color: #245e68; background: #eef3ef; }
+.allPhotosButton:focus-visible, .allPhoto:focus-visible { outline: 3px solid #2c7783; outline-offset: 2px; }
+.allPhotos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; margin-top: 14px; }
+.allPhoto { border: 0; border-radius: 7px; padding: 0; background: #e5ebe5; overflow: hidden; position: relative; aspect-ratio: 4/3; min-width: 0; cursor: pointer; }
+@media (max-width: 680px) { .allPhotos { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; } }

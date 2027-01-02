@@ -1,5 +1,5 @@
 import { stays } from "../../data/stays";
-import PropertyPhoto from "./property-photo";
+import Gallery from "./gallery";
 import ReservationOptions from "./reservation-options";
 import styles from "./stays.module.css";
 
@@ -20,10 +20,7 @@ export default function StayList({ homepage = false }) {
       <div className={styles.propertyGrid}>
         {stays.map(stay => (
           <article className={styles.propertyCard} key={stay.slug}>
-            <a className={styles.cardPhotoLink} href={detailUrl(stay)} aria-label={"View " + stay.name}>
-              <PropertyPhoto src={stay.photos[0]} alt={stay.photoAlts[0]} />
-              <span className={styles.photoLabel}>Entire home</span>
-            </a>
+            <Gallery stay={stay} compact href={detailUrl(stay)} />
             <div className={styles.cardBody}>
               <span className={styles.location}>{stay.location}</span>
               <h3><a href={detailUrl(stay)}>{stay.name}</a></h3>

@@ -24,7 +24,7 @@ export default function HomePage() {
             <div className={styles.stayHeroDetails}>2 &amp; 4 bedroom homes <span aria-hidden="true">·</span> Accommodates up to 10 guests</div>
           </div>
           <div className={styles.stayHeroImage}>
-            <img src="/images/properties/beach-cottage-1.webp" alt="Nickel Plate Beach Cottage exterior and enclosed porch in Huron, Ohio" width="1200" height="900" fetchPriority="high" />
+            <img src="/images/properties/enhanced/front/00-cottage-exterior.webp" alt="Nickel Plate Beach Cottage exterior and enclosed porch in Huron, Ohio" width="1200" height="900" fetchPriority="high" />
             <a href="/properties/nickel-plate-beach-cottage/" className={styles.photoCaption}>Nickel Plate Beach Cottage <span aria-hidden="true">↗</span></a>
           </div>
         </section>
