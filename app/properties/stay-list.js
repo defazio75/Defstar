@@ -31,30 +31,28 @@ export default function StayList({ homepage = false }) {
                 <ReservationOptions stay={stay} className={styles.cardAction} />
               </div>
             </div>
-            {!homepage && (
-              <div className={styles.cardMapSection}>
-                <div className={styles.cardMapHeader}>
-                  <h4>Location</h4>
-                  <a
-                    className={styles.cardMapLink}
-                    href={"https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(stay.address)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label={"Open " + stay.name + " in Google Maps"}
-                  >Open in Google Maps <span aria-hidden="true">↗</span></a>
-                </div>
-                <iframe
-                  className={styles.cardMap}
-                  title={"Google Maps location of " + stay.name}
-                  src={stay.mapEmbedUrl}
-                  width="600"
-                  height="300"
-                  loading="lazy"
-                  allowFullScreen
-                  referrerPolicy="strict-origin-when-cross-origin"
-                />
+            <div className={styles.cardMapSection}>
+              <div className={styles.cardMapHeader}>
+                <h4>Location</h4>
+                <a
+                  className={styles.cardMapLink}
+                  href={"https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(stay.address)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={"Open " + stay.name + " in Google Maps"}
+                >Open in Google Maps <span aria-hidden="true">↗</span></a>
               </div>
-            )}
+              <iframe
+                className={styles.cardMap}
+                title={"Google Maps location of " + stay.name}
+                src={stay.mapEmbedUrl}
+                width="600"
+                height="300"
+                loading="lazy"
+                allowFullScreen
+                referrerPolicy="strict-origin-when-cross-origin"
+              />
+            </div>
           </article>
         ))}
       </div>
