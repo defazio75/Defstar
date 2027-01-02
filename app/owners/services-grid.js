@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import styles from "./services-grid.module.css";
 
 const services = [
@@ -13,7 +13,8 @@ const services = [
       "A dedicated property listing with professional presentation, photos and amenities.",
       "Integrated availability, seasonal rates, secure online payments and electronic rental agreements.",
       "Direct reservation management, promotional codes and returning-guest offers.",
-      "Independent marketing to help prospective and returning guests discover your property."
+      "Independent marketing to help prospective and returning guests discover your property.",
+      "$250 security deposit authorization on eligible direct bookings — a temporary card hold to help protect against documented damage, with planned release 48 hours after checkout if no issue requires review."
     ],
     link: { href: "/#properties", label: "Explore our live direct booking site" }
   },
@@ -93,65 +94,192 @@ const services = [
 
 export default function ServicesGrid() {
   const [active, setActive] = useState(null);
-  const dialog = useRef(null);
+  const [position, setPosition] = useState(null);
+  const wrappers = useRef([]);
+  const buttons = useRef([]);
+  const panel = useRef(null);
+  const closeTimer = useRef(null);
+  const pointerType = useRef("");
+  const suppressFocus = useRef(false);
 
-  useEffect(() => {
-    if (active && dialog.current && !dialog.current.open) {
-      dialog.current.showModal();
+  function cancelClose() {
+    if (closeTimer.current) window.clearTimeout(closeTimer.current);
+    closeTimer.current = null;
+  }
+
+  function open(index, mode) {
+    cancelClose();
+    setActive(current => current?.index === index && current.mode === mode ? current : { index, mode });
+  }
+
+  function close(restoreFocus = false) {
+    cancelClose();
+    const index = active?.index;
+    if (restoreFocus && index !== undefined && panel.current?.contains(document.activeElement)) {
+      suppressFocus.current = true;
+      buttons.current[index]?.focus();
+      suppressFocus.current = false;
     }
-  }, [active]);
-
-  function close() {
-    dialog.current?.close();
     setActive(null);
   }
 
+  function closeAfterHover(index) {
+    cancelClose();
+    closeTimer.current = window.setTimeout(() => {
+      setActive(current => current?.index === index && current.mode === "hover" &&
+        !panel.current?.contains(document.activeElement) ? null : current);
+    }, 220);
+  }
+
+  useLayoutEffect(() => {
+    if (!active || !panel.current) return;
+    function place() {
+      const anchor = buttons.current[active.index];
+      if (!anchor || !panel.current) return;
+      const rect = anchor.getBoundingClientRect();
+      const box = panel.current.getBoundingClientRect();
+      const edge = 12;
+      const gap = 10;
+      const width = window.innerWidth;
+      const height = window.innerHeight;
+      const clamp = (n, min, max) => Math.max(min, Math.min(n, Math.max(min, max)));
+      let left, top;
+      if (active.mode === "touch") {
+        left = (width - box.width) / 2;
+        top = (height - box.height) / 2;
+      } else if (width - rect.right >= box.width + edge + gap) {
+        left = rect.right + gap;
+        top = rect.top;
+      } else if (rect.left >= box.width + edge + gap) {
+        left = rect.left - box.width - gap;
+        top = rect.top;
+      } else {
+        left = rect.left + (rect.width - box.width) / 2;
+        if (height - rect.bottom >= box.height + edge + gap) {
+          top = rect.bottom + gap;
+        } else if (rect.top >= box.height + edge + gap) {
+          top = rect.top - box.height - gap;
+        } else {
+          top = rect.top;
+        }
+      }
+      setPosition({
+        left: clamp(left, edge, width - box.width - edge),
+        top: clamp(top, edge, height - box.height - edge),
+      });
+    }
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [active]);
+
+  useEffect(() => {
+    if (!active) return;
+    function outside(event) {
+      if (!wrappers.current[active.index]?.contains(event.target)) close(false);
+    }
+    function escape(event) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        close(true);
+      }
+    }
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [active]);
+
+  useEffect(() => () => {
+    if (closeTimer.current) window.clearTimeout(closeTimer.current);
+  }, []);
+
   return (
-    <>
-      <div className={styles.grid}>
-        {services.map(service => (
-          <button
-            type="button"
-            className={styles.bubble}
+    <div className={styles.grid}>
+      {services.map((service, index) => {
+        const expanded = active?.index === index;
+        return (
+          <div
+            className={styles.bubbleWrap}
             key={service.title}
-            aria-haspopup="dialog"
-            aria-label={"Learn more about " + service.title}
-            onClick={() => setActive(service)}
+            ref={element => { wrappers.current[index] = element; }}
+            onPointerEnter={event => {
+              if (event.pointerType !== "touch") open(index, "hover");
+            }}
+            onPointerLeave={event => {
+              if (event.pointerType !== "touch") closeAfterHover(index);
+            }}
+            onBlur={event => {
+              if (!event.currentTarget.contains(event.relatedTarget)) {
+                setActive(current => current?.index === index && current.mode === "keyboard" ? null : current);
+              }
+            }}
           >
-            <span className={styles.iconRow}>
+            <button
+              ref={element => { buttons.current[index] = element; }}
+              type="button"
+              className={styles.bubble}
+              aria-haspopup="dialog"
+              aria-expanded={expanded}
+              aria-controls={expanded ? "service-details-" + index : undefined}
+              aria-label={"Learn more about " + service.title}
+              onFocus={event => {
+                if (!suppressFocus.current && event.currentTarget.matches(":focus-visible")) open(index, "keyboard");
+              }}
+              onPointerDown={event => { pointerType.current = event.pointerType; }}
+              onClick={event => {
+                // Pointer hover opens details on desktop; touch and keyboard can still access them.
+                if (pointerType.current === "touch" || window.matchMedia("(hover: none)").matches) {
+                  if (expanded) close(false);
+                  else open(index, "touch");
+                } else if (event.detail === 0) open(index, "keyboard");
+              }}
+            >
               <span className={styles.icon} aria-hidden="true">{service.symbol}</span>
-              <span className={styles.openIcon} aria-hidden="true">+</span>
-            </span>
-            <span className={styles.title}>{service.title}</span>
-            <span className={styles.summary}>{service.summary}</span>
-          </button>
-        ))}
-      </div>
-      <dialog
-        ref={dialog}
-        className={styles.dialog}
-        aria-labelledby="service-dialog-title"
-        onClose={() => setActive(null)}
-        onClick={event => { if (event.target === dialog.current) close(); }}
-      >
-        {active && (
-          <div className={styles.dialogInner}>
-            <button type="button" className={styles.close} onClick={close} aria-label="Close service details">×</button>
-            <div className={styles.icon} aria-hidden="true">{active.symbol}</div>
-            <h2 id="service-dialog-title" className={styles.dialogTitle}>{active.title}</h2>
-            <p className={styles.overview}>{active.overview}</p>
-            <h3 className={styles.detailsHeading}>What's included</h3>
-            <ul className={styles.details}>
-              {active.details.map(item => <li key={item}>{item}</li>)}
-            </ul>
-            {active.link && <a className={styles.sampleLink} href={active.link.href}>{active.link.label} <span aria-hidden="true">↗</span></a>}
-            <div className={styles.dialogFooter}>
-              <div><strong>Included in our 20% fee</strong><p>Short-term rental management</p></div>
-              <a className={styles.contactButton} href="#contact" onClick={close}>Discuss your property <span aria-hidden="true">→</span></a>
-            </div>
+              <span className={styles.title}>{service.title}</span>
+              <span className={styles.summary}>{service.summary}</span>
+            </button>
+
+            {expanded && (
+              <>
+                {active.mode === "touch" && <div className={styles.touchBackdrop} aria-hidden="true" onPointerDown={() => close(false)} />}
+                <section
+                  ref={panel}
+                  id={"service-details-" + index}
+                  role="dialog"
+                  aria-modal="false"
+                  aria-labelledby={"service-dialog-title-" + index}
+                  className={styles.dialog}
+                  style={{ left: position?.left ?? 12, top: position?.top ?? 12, visibility: position ? "visible" : "hidden" }}
+                  onPointerEnter={cancelClose}
+                >
+                  <div className={styles.dialogInner}>
+                    <button type="button" className={styles.close} onClick={() => close(true)} aria-label="Close service details">×</button>
+                    <div className={styles.icon} aria-hidden="true">{service.symbol}</div>
+                    <h2 id={"service-dialog-title-" + index} className={styles.dialogTitle}>{service.title}</h2>
+                    <p className={styles.overview}>{service.overview}</p>
+                    <h3 className={styles.detailsHeading}>What's included</h3>
+                    <ul className={styles.details}>
+                      {service.details.map(item => <li key={item}>{item}</li>)}
+                    </ul>
+                    {service.link && <a className={styles.sampleLink} href={service.link.href}>{service.link.label} <span aria-hidden="true">↗</span></a>}
+                    <div className={styles.dialogFooter}>
+                      <div><strong>Included in our 20% fee</strong><p>Short-term rental management</p></div>
+                      <a className={styles.contactButton} href="#contact" onClick={() => close(false)}>Discuss your property <span aria-hidden="true">→</span></a>
+                    </div>
+                  </div>
+                </section>
+              </>
+            )}
           </div>
-        )}
-      </dialog>
-    </>
+        );
+      })}
+    </div>
   );
 }
