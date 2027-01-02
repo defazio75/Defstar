@@ -99,6 +99,7 @@ export default function ServicesGrid() {
   const buttons = useRef([]);
   const panel = useRef(null);
   const closeTimer = useRef(null);
+  const openTimer = useRef(null);
   const pointerType = useRef("");
   const suppressFocus = useRef(false);
 
@@ -107,12 +108,36 @@ export default function ServicesGrid() {
     closeTimer.current = null;
   }
 
+  function cancelOpen(index) {
+    if (openTimer.current && (index === undefined || openTimer.current.index === index)) {
+      window.clearTimeout(openTimer.current.id);
+      openTimer.current = null;
+    }
+  }
+
+  function openAfterHover(index) {
+    cancelOpen();
+    if (active?.index === index) {
+      cancelClose();
+      return;
+    }
+    openTimer.current = {
+      index,
+      id: window.setTimeout(() => {
+        openTimer.current = null;
+        open(index, "hover");
+      }, 1000),
+    };
+  }
+
   function open(index, mode) {
+    cancelOpen();
     cancelClose();
     setActive(current => current?.index === index && current.mode === mode ? current : { index, mode });
   }
 
   function close(restoreFocus = false) {
+    cancelOpen();
     cancelClose();
     const index = active?.index;
     if (restoreFocus && index !== undefined && panel.current?.contains(document.activeElement)) {
@@ -197,7 +222,8 @@ export default function ServicesGrid() {
   }, [active]);
 
   useEffect(() => () => {
-    if (closeTimer.current) window.clearTimeout(closeTimer.current);
+    cancelOpen();
+    cancelClose();
   }, []);
 
   return (
@@ -210,10 +236,13 @@ export default function ServicesGrid() {
             key={service.title}
             ref={element => { wrappers.current[index] = element; }}
             onPointerEnter={event => {
-              if (event.pointerType !== "touch") open(index, "hover");
+              if (event.pointerType !== "touch") openAfterHover(index);
             }}
             onPointerLeave={event => {
-              if (event.pointerType !== "touch") closeAfterHover(index);
+              if (event.pointerType !== "touch") {
+                cancelOpen(index);
+                if (expanded && active.mode === "hover") closeAfterHover(index);
+              }
             }}
             onBlur={event => {
               if (!event.currentTarget.contains(event.relatedTarget)) {
